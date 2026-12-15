@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -20,14 +21,44 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.importlib import async_import_module
+from homeassistant.helpers.storage import Store
 
 from .api import ComelitAuthError, ComelitClient, ComelitError, Endpoint
-from .const import CONF_RESOLUTION, DEFAULT_RESOLUTION, DOMAIN
+from .const import CONF_RESOLUTION, DEFAULT_RESOLUTION, DISCOVERY_TIMEOUT, DOMAIN
 
 if TYPE_CHECKING:
     from .media import VideoManager
 
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.CAMERA, Platform.BUTTON]
+STORAGE_VERSION = 1
+
+
+def endpoints_to_data(endpoints: list[Endpoint]) -> list[dict]:
+    return [
+        {
+            "id": e.id,
+            "name": e.name,
+            "capabilities": list(e.capabilities),
+            "categories": list(e.categories),
+        }
+        for e in endpoints
+    ]
+
+
+def endpoints_from_data(data: list[dict] | None) -> list[Endpoint]:
+    return [
+        Endpoint(
+            d["id"],
+            d["name"],
+            tuple(d.get("capabilities", ())),
+            tuple(d.get("categories", ())),
+        )
+        for d in data or []
+        if isinstance(d, dict) and "id" in d and "name" in d
+    ]
+
+
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -68,12 +99,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> b
     client = ComelitClient(
         async_get_clientsession(hass), entry.data[CONF_EMAIL], entry.data[CONF_PASSWORD]
     )
+    store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.endpoints")
     try:
-        endpoints = await client.discover()
+        async with asyncio.timeout(DISCOVERY_TIMEOUT):
+            endpoints = await client.discover()
     except ComelitAuthError as err:
         raise ConfigEntryAuthFailed(str(err)) from err
-    except ComelitError as err:
-        raise ConfigEntryNotReady(str(err)) from err
+    except (ComelitError, TimeoutError) as err:
+        # The Comelit cloud is sometimes slow or down at startup. Reuse the last
+        # known devices so the entities exist; video connects on demand later.
+        endpoints = endpoints_from_data(await store.async_load())
+        if not endpoints:
+            raise ConfigEntryNotReady(str(err) or "Comelit cloud timed out") from err
+        _LOGGER.warning(
+            "Comelit cloud unavailable at startup (%s); using %d cached devices",
+            str(err) or "timeout",
+            len(endpoints),
+        )
+    else:
+        await store.async_save(endpoints_to_data(endpoints))
     # Entry removal and config-flow imports must work even when the video
     # dependency could not be installed. Load it only during actual setup.
     try:

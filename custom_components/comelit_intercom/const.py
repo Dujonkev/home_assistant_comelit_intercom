@@ -11,7 +11,12 @@ ICE_SERVERS = (
 )
 CONF_RESOLUTION = "resolution"
 DEFAULT_RESOLUTION = "HD"
-IDLE_TIMEOUT = 10
+# Keep the monitor connection warm between thumbnails so a second view is instant.
+IDLE_TIMEOUT = 60
 STARTUP_TIMEOUT = 60
 FRAME_TIMEOUT = 10
-RETRY_DELAY = 30
+RETRY_DELAY = 10
+# HA abandons a thumbnail after 10 s: answer before that with the last good image.
+THUMBNAIL_WAIT = 8
+LAST_IMAGE_MAX_AGE = 120
+DISCOVERY_TIMEOUT = 20

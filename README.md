@@ -1,5 +1,12 @@
 # Comelit Intercom for Home Assistant
 
+> **Fork de [jorgefspereira/home_assistant_comelit_intercom](https://github.com/jorgefspereira/home_assistant_comelit_intercom)** avec des correctifs de stabilité (v0.1.3) :
+> - la dernière image valide est affichée pendant qu'une connexion vidéo lente se rétablit (au lieu d'une erreur au bout de 10 s) ;
+> - la connexion au moniteur reste ouverte 60 s au lieu de 10 s, pour que la vue suivante soit immédiate ;
+> - nouvel essai après 10 s au lieu de 30 s après un échec ;
+> - si le cloud Comelit est lent ou indisponible au démarrage, les appareils déjà connus sont réutilisés : les entités ne disparaissent plus.
+
+
 Bring a Comelit ViP entrance camera and door-release controls into Home Assistant.
 View the entrance on a dashboard, save snapshots and short video clips, and
 activate a door lock or relay using your existing Comelit account.

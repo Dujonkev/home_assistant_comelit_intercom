@@ -26,8 +26,10 @@ from .const import (
     FRAME_TIMEOUT,
     ICE_SERVERS,
     IDLE_TIMEOUT,
+    LAST_IMAGE_MAX_AGE,
     RETRY_DELAY,
     STARTUP_TIMEOUT,
+    THUMBNAIL_WAIT,
 )
 
 
@@ -75,10 +77,13 @@ class VideoSession:
 
     def _timeout_message(self, message: str) -> str:
         """Report transport progress without SDP, addresses or credentials."""
-        channels = ", ".join(
-            f"{name}={channel.readyState}"
-            for name, channel in self._channels.items()
-        ) or "not created"
+        channels = (
+            ", ".join(
+                f"{name}={channel.readyState}"
+                for name, channel in self._channels.items()
+            )
+            or "not created"
+        )
         return (
             f"{message} (connection={self.pc.connectionState}, "
             f"ICE={self.pc.iceConnectionState}, channels: {channels}, "
@@ -304,6 +309,8 @@ class VideoManager:
         self._image_task: asyncio.Task | None = None
         self._retry_after = 0.0
         self._retry_error: tuple[type[ComelitError], str] | None = None
+        self._last_image: bytes | None = None
+        self._last_image_at = 0.0
 
     def _defer_retry(self, error: ComelitError) -> None:
         self._retry_after = asyncio.get_running_loop().time() + RETRY_DELAY
@@ -385,8 +392,22 @@ class VideoManager:
         # wait() leaves the shared task running when a thumbnail is cancelled.
         # Unlike shield() on Python 3.14, it does not log a later background
         # failure as an unhandled exception after that cancellation.
-        await asyncio.wait({task})
+        recent = self._recent_image()
+        if recent is not None:
+            # A cold WebRTC start often takes longer than HA's 10 s thumbnail
+            # limit: show the last good picture instead of an error meanwhile.
+            await asyncio.wait({task}, timeout=THUMBNAIL_WAIT)
+            if not task.done():
+                return recent
+        else:
+            await asyncio.wait({task})
         return task.result()
+
+    def _recent_image(self) -> bytes | None:
+        if self._last_image is None:
+            return None
+        age = asyncio.get_running_loop().time() - self._last_image_at
+        return self._last_image if age <= LAST_IMAGE_MAX_AGE else None
 
     @staticmethod
     def _consume_image_error(task):
@@ -395,7 +416,10 @@ class VideoManager:
 
     async def _image(self) -> bytes:
         async with self.acquire() as session:
-            return await session.image()
+            image = await session.image()
+        self._last_image = image
+        self._last_image_at = asyncio.get_running_loop().time()
+        return image
 
     async def record(self, destination: Path, duration: int) -> None:
         if self._record_lock.locked():

@@ -5,6 +5,7 @@ import json
 from urllib.parse import urlencode
 
 import pytest
+
 from custom_components.comelit_intercom.api import (
     ComelitAuthError,
     ComelitClient,
@@ -152,3 +153,16 @@ async def test_offer_requires_answer_and_never_retries():
         "callId": None,
     }
     assert session.calls[-1][1].endswith("/cam%231/rtc/offer")
+
+
+def test_endpoint_cache_round_trip():
+    from custom_components.comelit_intercom import (
+        endpoints_from_data,
+        endpoints_to_data,
+    )
+    from custom_components.comelit_intercom.api import Endpoint
+
+    endpoints = [Endpoint("21", "Camera", ("RTCSessionController",), ("CAMERA",))]
+    assert endpoints_from_data(endpoints_to_data(endpoints)) == endpoints
+    assert endpoints_from_data(None) == []
+    assert endpoints_from_data([{"bad": 1}]) == []

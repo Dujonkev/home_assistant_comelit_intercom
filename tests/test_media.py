@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import av
 import pytest
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, VideoStreamTrack
+
 from custom_components.comelit_intercom import media
 from custom_components.comelit_intercom.api import ComelitAuthError, ComelitError
 
@@ -374,3 +375,33 @@ async def test_shutdown_cancels_recording_and_removes_temporary_output(
     assert task.cancelled()
     assert output.read_bytes() == b"old"
     assert not list(tmp_path.glob(".comelit-*"))
+
+
+async def test_slow_restart_serves_last_good_image(monkeypatch):
+    """A cold restart longer than HA's thumbnail limit returns the last image."""
+    ready = asyncio.Event()
+    manager = media.VideoManager(AsyncMock(), "cam", "HD")
+
+    async def slow():
+        await ready.wait()
+        return b"fresh"
+
+    monkeypatch.setattr(media, "THUMBNAIL_WAIT", 0.01)
+    manager._last_image = b"previous"
+    manager._last_image_at = asyncio.get_running_loop().time()
+    monkeypatch.setattr(manager, "_image", slow)
+    try:
+        assert await manager.image() == b"previous"
+        ready.set()
+        await asyncio.wait({manager._image_task})
+        assert manager._image_task.result() == b"fresh"
+    finally:
+        await manager.close()
+
+
+async def test_old_last_image_is_not_served(monkeypatch):
+    manager = media.VideoManager(AsyncMock(), "cam", "HD")
+    manager._last_image = b"old"
+    manager._last_image_at = asyncio.get_running_loop().time() - 10_000
+    assert manager._recent_image() is None
+    await manager.close()
