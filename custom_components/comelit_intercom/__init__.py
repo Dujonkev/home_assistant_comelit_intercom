@@ -109,6 +109,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> b
     try:
         async with asyncio.timeout(DISCOVERY_TIMEOUT):
             endpoints = await client.discover()
+        if not endpoints:
+            # The cloud sometimes answers an empty list for an account that has
+            # devices. Never let that wipe the cache or the entities.
+            raise ComelitError("Comelit cloud returned no devices")
     except ComelitAuthError as err:
         raise ConfigEntryAuthFailed(str(err)) from err
     except (ComelitError, TimeoutError) as err:

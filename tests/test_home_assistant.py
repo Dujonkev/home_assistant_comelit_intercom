@@ -248,3 +248,18 @@ async def test_unload_closes_media_only_if_platforms_unloaded(hass, monkeypatch)
     unload.return_value = True
     assert await async_unload_entry(hass, account)
     video.close.assert_awaited_once()
+
+
+async def test_empty_discovery_keeps_cached_devices(hass, monkeypatch):
+    import custom_components.comelit_intercom as integration
+
+    fake = AsyncMock()
+    fake.discover.return_value = []
+    monkeypatch.setattr(integration, "ComelitClient", Mock(return_value=fake))
+    store = Mock()
+    store.async_load = AsyncMock(return_value=[])
+    store.async_save = AsyncMock()
+    monkeypatch.setattr(integration, "Store", Mock(return_value=store))
+    with pytest.raises(ConfigEntryNotReady):
+        await async_setup_entry(hass, entry())
+    store.async_save.assert_not_awaited()
