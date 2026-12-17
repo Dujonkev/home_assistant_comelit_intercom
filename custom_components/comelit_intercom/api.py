@@ -188,10 +188,14 @@ class ComelitClient:
                     raise
         raise ComelitAuthError("Comelit authorization failed")
 
-    async def discover(self) -> list[Endpoint]:
-        data = await self._authorized(
+    async def discover_raw(self):
+        """Unparsed discovery answer, used only by diagnostics."""
+        return await self._authorized(
             "GET", "/servicerest/devicecom/endpoints/discovery"
         )
+
+    async def discover(self) -> list[Endpoint]:
+        data = await self.discover_raw()
         if not isinstance(data, list):
             raise ComelitError("Invalid device discovery response")
         result = []

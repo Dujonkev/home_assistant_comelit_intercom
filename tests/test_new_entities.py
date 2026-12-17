@@ -134,9 +134,13 @@ async def test_diagnostics_are_redacted(hass, monkeypatch):
         AsyncMock(return_value=SimpleNamespace(version="0.2.0")),
     )
     account = entry()
+    account.runtime_data.client.discover_raw.return_value = [
+        {"endpointId": "camera#1", "cookie": {"secret": "x"}}
+    ]
     result = await diagnostics.async_get_config_entry_diagnostics(hass, account)
     text = json.dumps(result)
     assert "secret" not in text and "user@example.invalid" not in text
     assert result["version"] == "0.2.0"
     assert result["endpoints"][0]["video"]["connected"] is False
     assert result["endpoints"][1]["model"] == "ViP door release"
+    assert result["cloud_discovery_raw"][0]["cookie"] == "**REDACTED**"
