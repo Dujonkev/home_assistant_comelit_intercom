@@ -311,10 +311,43 @@ class VideoManager:
         self._retry_error: tuple[type[ComelitError], str] | None = None
         self._last_image: bytes | None = None
         self._last_image_at = 0.0
+        self._last_size: str | None = None
+        self.last_error: str | None = None
 
     def _defer_retry(self, error: ComelitError) -> None:
         self._retry_after = asyncio.get_running_loop().time() + RETRY_DELAY
         self._retry_error = (type(error), str(error))
+        self.last_error = str(error) or None
+
+    @property
+    def connected(self) -> bool:
+        """True while a monitor connection is open and delivering video."""
+        session = self._session
+        return bool(
+            session is not None
+            and not session.closed
+            and not session.failure
+            and session.sequence > 0
+        )
+
+    def status(self) -> dict:
+        """Snapshot for entities and diagnostics. Never contains SDP or tokens."""
+        loop = asyncio.get_running_loop()
+        now = loop.time()
+        session = self._session
+        return {
+            "connected": self.connected,
+            "cooling_down": self._retry_error is not None and now < self._retry_after,
+            "resolution_requested": self.resolution,
+            "resolution_received": self._last_size,
+            "last_image_age": (
+                round(now - self._last_image_at)
+                if self._last_image is not None
+                else None
+            ),
+            "frames_in_session": session.sequence if session else 0,
+            "last_error": self.last_error,
+        }
 
     @asynccontextmanager
     async def acquire(self):
@@ -417,6 +450,9 @@ class VideoManager:
     async def _image(self) -> bytes:
         async with self.acquire() as session:
             image = await session.image()
+            frame = getattr(session, "frame", None)
+            if frame is not None:
+                self._last_size = f"{frame.width}x{frame.height}"
         self._last_image = image
         self._last_image_at = asyncio.get_running_loop().time()
         return image

@@ -20,3 +20,5 @@ RETRY_DELAY = 10
 THUMBNAIL_WAIT = 8
 LAST_IMAGE_MAX_AGE = 120
 DISCOVERY_TIMEOUT = 20
+# Seconds a lock entity shows "open" after a release command was accepted.
+LOCK_OPEN_DISPLAY = 5

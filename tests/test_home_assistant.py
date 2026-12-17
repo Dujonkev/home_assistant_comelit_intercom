@@ -4,6 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+    ServiceValidationError,
+)
+
 from custom_components.comelit_intercom import (
     ComelitData,
     async_setup,
@@ -19,14 +28,6 @@ from custom_components.comelit_intercom.api import (
 from custom_components.comelit_intercom.button import ComelitReleaseButton
 from custom_components.comelit_intercom.camera import ComelitCamera
 from custom_components.comelit_intercom.const import DOMAIN
-from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import (
-    ConfigEntryAuthFailed,
-    ConfigEntryNotReady,
-    HomeAssistantError,
-    ServiceValidationError,
-)
 
 
 @pytest.fixture

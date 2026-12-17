@@ -19,7 +19,7 @@ class ComelitEntity(Entity):
             identifiers={(DOMAIN, endpoint.id)},
             name=endpoint.name,
             manufacturer="Comelit",
-            model="ViP endpoint",
+            model=endpoint.model,
         )
 
     def start_reauth(self):

@@ -18,7 +18,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class ComelitReleaseButton(ComelitEntity, ButtonEntity):
-    _attr_name = "Activate"
     _attr_translation_key = "activate"
     _attr_icon = "mdi:door-open"
 

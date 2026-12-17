@@ -41,6 +41,19 @@ class Endpoint:
     def power(self) -> bool:
         return "PowerController" in self.capabilities
 
+    @property
+    def model(self) -> str:
+        """Readable device model derived from what the endpoint can do."""
+        if self.camera and self.power:
+            return "ViP camera with door release"
+        if self.camera:
+            return "ViP camera"
+        if self.power:
+            if any(c in self.categories for c in ("DOOR", "SMARTLOCK")):
+                return "ViP door release"
+            return "ViP door release / relay"
+        return "ViP endpoint"
+
 
 class ComelitClient:
     """Use a caller-owned HTTP session; keep access tokens only in memory."""

@@ -1,0 +1,95 @@
+{
+  "title": "Comelit Intercom",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connecter votre compte Comelit",
+        "description": "Connectez-vous avec le compte de l'application Comelit. La configuration découvre les appareils sans ouvrir de porte ni lancer la vidéo.",
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnecter Comelit",
+        "description": "Saisissez le mot de passe actuel de {email}.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Comelit a refusé les identifiants ou la réponse d'autorisation.",
+      "cannot_connect": "Impossible de joindre Comelit. Réessayez plus tard.",
+      "no_devices": "Aucune caméra WebRTC ni commande de porte/relais compatible n'a été trouvée."
+    },
+    "abort": {
+      "already_configured": "Ce compte est déjà configuré.",
+      "reauth_successful": "Identifiants Comelit mis à jour."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Réglages vidéo",
+        "description": "HD est une demande faite au moniteur. Certains appareils envoient quand même du 320×240.",
+        "data": {
+          "resolution": "Résolution demandée"
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "activate": {
+        "name": "Ouvrir"
+      }
+    },
+    "lock": {
+      "door": {
+        "name": "Porte"
+      }
+    },
+    "binary_sensor": {
+      "video": {
+        "name": "Flux vidéo",
+        "state_attributes": {
+          "cooling_down": {
+            "name": "Reconnexion en attente"
+          },
+          "resolution_requested": {
+            "name": "Résolution demandée"
+          },
+          "resolution_received": {
+            "name": "Résolution reçue"
+          },
+          "last_image_age": {
+            "name": "Âge de la dernière image (s)"
+          },
+          "frames_in_session": {
+            "name": "Images reçues dans la session"
+          },
+          "last_error": {
+            "name": "Dernière erreur"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "record": {
+      "name": "Enregistrer une vidéo",
+      "description": "Enregistre un MP4 sans son depuis la caméra de la porte. Le chrono démarre à l'arrivée de la vidéo. Un fichier existant n'est remplacé qu'après validation.",
+      "fields": {
+        "filename": {
+          "name": "Nom du fichier",
+          "description": "Chemin absolu en .mp4 dans un dossier existant listé dans allowlist_external_dirs."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Secondes enregistrées après la première image reçue."
+        }
+      }
+    }
+  }
+}
