@@ -92,3 +92,19 @@ async def test_no_entity_without_doorbell_source(hass):
     add = Mock()
     await event.async_setup_entry(hass, account, add)
     add.assert_not_called()
+
+
+async def test_comelit_service_notification_is_not_a_ring(hass):
+    ring = await make(hass, entry())
+    hass.states.async_set(
+        PHONE,
+        "Comelit Service is running",
+        {
+            "package": "com.comelit.bigapp",
+            "category": "service",
+            "android.title": "Comelit",
+            "android.text": "Comelit Service is running",
+        },
+    )
+    await hass.async_block_till_done()
+    ring._trigger_event.assert_not_called()

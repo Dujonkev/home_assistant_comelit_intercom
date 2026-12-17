@@ -27,6 +27,9 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 REMOVED_SUFFIX = ("_last_notification", "_last_removed_notification")
+# Android categories that are never a call: the Comelit app keeps a permanent
+# "Comelit Service is running" notification in the "service" category.
+IGNORED_CATEGORIES = {"service", "progress", "status", "sys", "transport", "promo"}
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -84,7 +87,11 @@ class ComelitRingEvent(EventEntity):
 
     def _from_comelit(self, attributes) -> bool:
         package = str(attributes.get("package") or "")
-        return bool(self._package) and package.startswith(self._package)
+        if not (self._package and package.startswith(self._package)):
+            return False
+        category = str(attributes.get("category") or "").lower()
+        text = str(attributes.get("android.text") or "").lower()
+        return category not in IGNORED_CATEGORIES and "service is running" not in text
 
     @callback
     def _handle(self, event: Event) -> None:
