@@ -117,6 +117,16 @@
           "description": "Secondes enregistrées après la première image reçue."
         }
       }
+    },
+    "snapshot": {
+      "name": "Prendre une photo",
+      "description": "Enregistre un JPEG de la caméra de la porte en attendant le démarrage de la vidéo (jusqu'à 75 s), au lieu d'abandonner après 10 s comme camera.snapshot.",
+      "fields": {
+        "filename": {
+          "name": "Nom du fichier",
+          "description": "Chemin absolu en .jpg dans un dossier listé dans allowlist_external_dirs (par exemple sous /media)."
+        }
+      }
     }
   }
 }

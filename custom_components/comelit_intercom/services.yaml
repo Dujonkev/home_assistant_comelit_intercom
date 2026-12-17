@@ -17,3 +17,14 @@ record:
           max: 300
           unit_of_measurement: s
           mode: box
+snapshot:
+  target:
+    entity:
+      integration: comelit_intercom
+      domain: camera
+  fields:
+    filename:
+      required: true
+      example: /media/comelit/entree.jpg
+      selector:
+        text:

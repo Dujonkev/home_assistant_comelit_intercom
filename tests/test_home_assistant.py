@@ -219,6 +219,24 @@ async def test_recording_failure_remains_visible_to_caller(hass, tmp_path):
 async def test_record_action_registered(hass):
     assert await async_setup(hass, {})
     assert hass.services.has_service(DOMAIN, "record")
+    assert hass.services.has_service(DOMAIN, "snapshot")
+
+
+async def test_snapshot_waits_for_video_and_writes_file(hass, tmp_path):
+    account = entry()
+    camera = ComelitCamera(account, account.runtime_data.endpoints[0])
+    camera.hass = hass
+    camera.video.image.return_value = b"jpeg-bytes"
+    with pytest.raises(ServiceValidationError):
+        await camera.async_snapshot(str(tmp_path / "out.jpg"))
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    with pytest.raises(ServiceValidationError):
+        await camera.async_snapshot(str(tmp_path / "out.png"))
+    await camera.async_snapshot(str(tmp_path / "sub" / "out.jpg"))
+    assert (tmp_path / "sub" / "out.jpg").read_bytes() == b"jpeg-bytes"
+    camera.video.image.side_effect = ComelitError("Video startup timed out")
+    with pytest.raises(HomeAssistantError, match="snapshot failed"):
+        await camera.async_snapshot(str(tmp_path / "out.jpg"))
 
 
 @pytest.mark.parametrize(

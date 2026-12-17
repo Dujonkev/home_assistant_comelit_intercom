@@ -28,3 +28,5 @@ CONF_NOTIFY_PACKAGE = "notification_package"
 DEFAULT_NOTIFY_PACKAGE = "com.comelit.bigapp"
 # The app updates its call notification while ringing: one ring per window.
 RING_DEBOUNCE = 30
+# Longest wait for the first frame of the comelit_intercom.snapshot action.
+SNAPSHOT_TIMEOUT = 75

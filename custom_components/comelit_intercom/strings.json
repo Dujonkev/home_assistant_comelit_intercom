@@ -117,6 +117,16 @@
           "description": "Seconds to record after receiving the first video frame."
         }
       }
+    },
+    "snapshot": {
+      "name": "Take a photo",
+      "description": "Save a JPEG from the door camera, waiting for the video to start (up to 75 s) instead of giving up after 10 s like camera.snapshot.",
+      "fields": {
+        "filename": {
+          "name": "Filename",
+          "description": "Absolute .jpg path in a directory listed in allowlist_external_dirs (for example under /media)."
+        }
+      }
     }
   }
 }

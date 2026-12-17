@@ -98,6 +98,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         },
         func="async_record",
     )
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "snapshot",
+        entity_domain=Platform.CAMERA,
+        schema={vol.Required("filename"): cv.string},
+        func="async_snapshot",
+    )
     return True
 
 

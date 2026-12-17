@@ -14,6 +14,13 @@ de l'application Comelit.
 
 *English summary at the end of this page.*
 
+## Nouveautés 0.3.3
+
+- Action **`comelit_intercom.snapshot`** : photo qui attend le démarrage de la vidéo (jusqu'à 75 s),
+  alors que `camera.snapshot` abandonne après 10 s, souvent avant la première image du moniteur.
+- Reconnexion immédiate quand le moniteur coupe lui-même le flux vidéo (plus d'attente de 10 s).
+- Une liste d'appareils vide renvoyée par le cloud ne fait plus disparaître les entités.
+
 ## Nouveautés 0.3.0
 
 - **Sonnette** : une entité événement `event.…_sonnette` (`ring` / `call_ended`) déclenchée par
@@ -117,7 +124,7 @@ homeassistant:
 ```
 
 ```yaml
-action: camera.snapshot
+action: comelit_intercom.snapshot   # attend la vidéo, contrairement à camera.snapshot
 target:
   entity_id: camera.entree
 data:
