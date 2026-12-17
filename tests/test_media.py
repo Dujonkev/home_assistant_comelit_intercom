@@ -405,3 +405,44 @@ async def test_old_last_image_is_not_served(monkeypatch):
     manager._last_image_at = asyncio.get_running_loop().time() - 10_000
     assert manager._recent_image() is None
     await manager.close()
+
+
+async def test_monitor_ended_session_reconnects_without_cooldown(monkeypatch):
+    ended = AsyncMock()
+    ended.failure = media.STREAM_ENDED
+    ended.closed = False
+    ended.sequence = 40
+    fresh = AsyncMock()
+    fresh.failure = None
+    fresh.closed = False
+    fresh.image.return_value = b"jpeg"
+    monkeypatch.setattr(media, "VideoSession", lambda *args: fresh)
+    manager = media.VideoManager(AsyncMock(), "cam", "HD")
+    manager._session = ended
+    try:
+        assert await manager.image() == b"jpeg"
+        ended.close.assert_awaited_once()
+        fresh.start.assert_awaited_once()
+        assert manager._retry_error is None
+    finally:
+        await manager.close()
+
+
+async def test_image_retries_once_when_monitor_ends_session(monkeypatch):
+    dying = AsyncMock()
+    dying.failure = None
+    dying.closed = False
+    dying.sequence = 10
+    dying.image.side_effect = ComelitError(media.STREAM_ENDED)
+    fresh = AsyncMock()
+    fresh.failure = None
+    fresh.closed = False
+    fresh.image.return_value = b"jpeg"
+    monkeypatch.setattr(media, "VideoSession", lambda *args: fresh)
+    manager = media.VideoManager(AsyncMock(), "cam", "HD")
+    manager._session = dying
+    try:
+        assert await manager.image() == b"jpeg"
+        dying.close.assert_awaited_once()
+    finally:
+        await manager.close()

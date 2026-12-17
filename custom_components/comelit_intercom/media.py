@@ -32,6 +32,20 @@ from .const import (
     THUMBNAIL_WAIT,
 )
 
+# The monitor ends each video session by itself after a while. That is a normal
+# end, not an outage: reconnect at once instead of cooling down.
+STREAM_ENDED = "Video frames stopped arriving"
+CONNECTION_CLOSED = "Video connection closed"
+
+
+def _ended_normally(session, message: str | None) -> bool:
+    sequence = getattr(session, "sequence", 0)
+    return (
+        isinstance(sequence, int)
+        and sequence > 0
+        and message in (STREAM_ENDED, CONNECTION_CLOSED)
+    )
+
 
 def compatible_offer(sdp: str) -> str:
     """Preserve the real certificate's SHA-256 fingerprint and all other SDP."""
@@ -100,7 +114,7 @@ class VideoSession:
         @self.pc.on("connectionstatechange")
         def on_state():
             if self.pc.connectionState in ("failed", "closed"):
-                self.failure = "Video connection closed"
+                self.failure = CONNECTION_CLOSED
                 self.changed.set()
 
         for label in ("libcomelit-channel", "iu-channel"):
@@ -172,7 +186,7 @@ class VideoSession:
             raise
         except (MediaStreamError, RuntimeError, ValueError):
             if track.kind == "video":
-                self.failure = "Video frames stopped arriving"
+                self.failure = STREAM_ENDED
                 self.changed.set()
 
     async def next_frame(self, after: int, timeout: float = FRAME_TIMEOUT):
@@ -363,9 +377,12 @@ class VideoManager:
                     self._idle.cancel()
                     self._idle = None
                 if self._session and (self._session.failure or self._session.closed):
-                    self._defer_retry(
-                        ComelitError(self._session.failure or "Video session closed")
-                    )
+                    if not _ended_normally(self._session, self._session.failure):
+                        self._defer_retry(
+                            ComelitError(
+                                self._session.failure or "Video session closed"
+                            )
+                        )
                     await self._session.close()
                     self._session = None
                 if self._session is None:
@@ -395,7 +412,8 @@ class VideoManager:
                 async with self._lock:
                     if self._session is session:
                         self._session = None
-                        self._defer_retry(err)
+                        if not _ended_normally(session, str(err)):
+                            self._defer_retry(err)
                         await session.close()
             raise
         finally:
@@ -448,11 +466,18 @@ class VideoManager:
             task.exception()
 
     async def _image(self) -> bytes:
-        async with self.acquire() as session:
-            image = await session.image()
-            frame = getattr(session, "frame", None)
-            if frame is not None:
-                self._last_size = f"{frame.width}x{frame.height}"
+        for attempt in range(2):
+            try:
+                async with self.acquire() as session:
+                    image = await session.image()
+                    frame = getattr(session, "frame", None)
+                    if frame is not None:
+                        self._last_size = f"{frame.width}x{frame.height}"
+                break
+            except ComelitError as err:
+                # A session the monitor just ended: open a fresh one once.
+                if attempt or str(err) not in (STREAM_ENDED, CONNECTION_CLOSED):
+                    raise
         self._last_image = image
         self._last_image_at = asyncio.get_running_loop().time()
         return image
@@ -460,19 +485,34 @@ class VideoManager:
     async def record(self, destination: Path, duration: int) -> None:
         if self._record_lock.locked():
             raise ComelitError("A recording is already running for this camera")
-        async with self._record_lock, self.acquire() as session:
-            writer = _Recording(destination)
-            try:
-                await _io(writer.open)
-                sequence, frame = await session.next_frame(0)
-                deadline = asyncio.get_running_loop().time() + duration
-                await _io(writer.write, frame)
-                while asyncio.get_running_loop().time() < deadline:
-                    sequence, frame = await session.next_frame(sequence)
-                    await _io(writer.write, frame)
-                await _io(writer.finish)
-            finally:
-                await _io(writer.cleanup)
+        async with self._record_lock:
+            for attempt in range(2):
+                written = False
+                try:
+                    async with self.acquire() as session:
+                        writer = _Recording(destination)
+                        try:
+                            await _io(writer.open)
+                            sequence, frame = await session.next_frame(0)
+                            deadline = asyncio.get_running_loop().time() + duration
+                            await _io(writer.write, frame)
+                            written = True
+                            while asyncio.get_running_loop().time() < deadline:
+                                sequence, frame = await session.next_frame(sequence)
+                                await _io(writer.write, frame)
+                            await _io(writer.finish)
+                        finally:
+                            await _io(writer.cleanup)
+                    return
+                except ComelitError as err:
+                    # Retry once only if the monitor ended the session before
+                    # any frame of this recording was written.
+                    if (
+                        attempt
+                        or written
+                        or str(err) not in (STREAM_ENDED, CONNECTION_CLOSED)
+                    ):
+                        raise
 
     async def close(self) -> None:
         self._closed = True
