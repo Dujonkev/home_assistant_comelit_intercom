@@ -14,6 +14,12 @@ de l'application Comelit.
 
 *English summary at the end of this page.*
 
+## Nouveautés 0.3.0
+
+- **Sonnette** : une entité événement `event.…_sonnette` (`ring` / `call_ended`) déclenchée par
+  la notification d'appel de l'app Comelit sur votre téléphone. Voir *Détection des appels*.
+- Les diagnostics montrent la réponse brute du cloud (sources `DoorbellEventSource` comprises).
+
 ## Nouveautés 0.2.0
 
 - **Interface en français** (configuration, entités, action d'enregistrement).
@@ -131,11 +137,46 @@ Durée : 1 à 300 s, comptées à partir de la première image. Le fichier est �
 vérifié avant de remplacer l'ancien. `camera.record` et `camera.play_stream` ne sont pas pris
 en charge.
 
+## Détection des appels
+
+Le cloud Comelit déclare des sources de sonnette (`DoorbellEventSource`) mais n'envoie les appels
+qu'à l'app officielle (notification push) et aux assistants vocaux : aucune adresse ne permet de
+les lire. L'intégration s'appuie donc sur la notification d'appel reçue par votre téléphone :
+
+1. Installez l'app Comelit (connectée au même compte) et l'app compagnon Home Assistant sur le
+   téléphone, notifications Comelit activées.
+2. Dans l'app compagnon : **Paramètres → Gérer les capteurs → Dernière notification** : activez-le
+   et accordez l'**accès aux notifications** (Android uniquement). Activez aussi
+   **Dernière notification supprimée** pour l'événement *Appel terminé*.
+3. Intégration → **Configurer** → choisissez le capteur *Dernière notification* du téléphone.
+
+À chaque appel, `event.interphone_comelit_sonnette` passe à `ring` avec les attributs `title`,
+`text`, `phone` et `doorbell` (nom de la sonnette si le texte le mentionne). Exemple :
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.interphone_comelit_sonnette
+conditions:
+  - condition: state
+    entity_id: event.interphone_comelit_sonnette
+    attribute: event_type
+    state: ring
+actions:
+  - action: notify.notify
+    data:
+      message: "On sonne à l'interphone !"
+```
+
+Le délai dépend de la notification Comelit (en général quelques secondes) et le téléphone doit être
+allumé et connecté. Un appel manqué peut redéclencher `ring` : filtrez sur l'attribut `text` si
+besoin. iPhone non pris en charge (pas de capteur de notifications).
+
 ## Limites
 
 - **Dépend du cloud Comelit** pour la connexion, la signalisation et l'ouverture de porte.
-- **Pas de détection d'appel (sonnette)** : l'API utilisée ne donne pas les appels ; l'app
-  officielle les reçoit par notification push, dont l'enregistrement n'est pas documenté.
+- **Sonnette via le téléphone** : la détection d'appel passe par la notification Android de l'app
+  Comelit (voir plus haut), pas directement par le cloud.
 - Pas d'audio, d'interphonie, d'enregistrement continu ni de flux RTSP/HLS/WebRTC natif.
 - Les nouveaux appareils du compte apparaissent après un rechargement de l'intégration.
 - Le moniteur peut limiter les sessions simultanées : fermez l'app officielle si la caméra
@@ -170,5 +211,5 @@ entrance camera (JPEG/MJPEG), door release button, optional lock entity (assumed
 a diagnostic *Video stream* connectivity sensor, MP4 recording action and redacted
 diagnostics. Install as a HACS custom repository
 (`https://github.com/Dujonkev/home_assistant_comelit_intercom`, type Integration).
-Doorbell/ring events, audio and talkback are not supported. Fork of
+Ring events come from the Comelit app notification on an Android phone (companion app *Last notification* sensor). Audio and talkback are not supported. Fork of
 [jorgefspereira/home_assistant_comelit_intercom](https://github.com/jorgefspereira/home_assistant_comelit_intercom).

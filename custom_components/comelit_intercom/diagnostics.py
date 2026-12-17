@@ -34,6 +34,7 @@ async def async_get_config_entry_diagnostics(hass, entry) -> dict:
             {
                 "name": endpoint.name,
                 "model": endpoint.model,
+                "doorbell": endpoint.doorbell,
                 "capabilities": list(endpoint.capabilities),
                 "categories": list(endpoint.categories),
                 "video": (

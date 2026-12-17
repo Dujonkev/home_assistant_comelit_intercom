@@ -31,10 +31,12 @@
   "options": {
     "step": {
       "init": {
-        "title": "Réglages vidéo",
-        "description": "HD est une demande faite au moniteur. Certains appareils envoient quand même du 320×240.",
+        "title": "Options",
+        "description": "HD est une demande faite au moniteur. Certains appareils envoient quand même du 320×240. Pour détecter les appels, choisissez le capteur « Dernière notification » de chaque téléphone où l'app Comelit est installée (app compagnon Home Assistant, accès aux notifications autorisé).",
         "data": {
-          "resolution": "Résolution demandée"
+          "resolution": "Résolution demandée",
+          "notification_sensors": "Capteurs « Dernière notification » des téléphones",
+          "notification_package": "Nom du paquet de l'app Comelit"
         }
       }
     }
@@ -71,6 +73,31 @@
           },
           "last_error": {
             "name": "Dernière erreur"
+          }
+        }
+      }
+    },
+    "event": {
+      "ring": {
+        "name": "Sonnette",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Appel",
+              "call_ended": "Appel terminé"
+            }
+          },
+          "title": {
+            "name": "Titre"
+          },
+          "text": {
+            "name": "Texte"
+          },
+          "phone": {
+            "name": "Téléphone"
+          },
+          "doorbell": {
+            "name": "Sonnette"
           }
         }
       }

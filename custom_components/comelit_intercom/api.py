@@ -42,6 +42,10 @@ class Endpoint:
         return "PowerController" in self.capabilities
 
     @property
+    def doorbell(self) -> bool:
+        return "DoorbellEventSource" in self.capabilities
+
+    @property
     def model(self) -> str:
         """Readable device model derived from what the endpoint can do."""
         if self.camera and self.power:

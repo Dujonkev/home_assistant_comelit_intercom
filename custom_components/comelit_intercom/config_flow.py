@@ -6,13 +6,22 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
 )
 
 from .api import ComelitAuthError, ComelitClient, ComelitError
-from .const import CONF_RESOLUTION, DEFAULT_RESOLUTION, DOMAIN
+from .const import (
+    CONF_NOTIFY_PACKAGE,
+    CONF_NOTIFY_SENSORS,
+    CONF_RESOLUTION,
+    DEFAULT_NOTIFY_PACKAGE,
+    DEFAULT_RESOLUTION,
+    DOMAIN,
+)
 
 
 class ComelitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -92,21 +101,34 @@ class ComelitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ComelitOptionsFlow(config_entries.OptionsFlow):
-    """Change the resolution requested from the monitor."""
+    """Video resolution and the phones used for ring detection."""
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
+        options = self.config_entry.options
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(
                         CONF_RESOLUTION,
-                        default=self.config_entry.options.get(
-                            CONF_RESOLUTION, DEFAULT_RESOLUTION
-                        ),
+                        default=options.get(CONF_RESOLUTION, DEFAULT_RESOLUTION),
                     ): vol.In(["HD", "SD"]),
+                    vol.Optional(
+                        CONF_NOTIFY_SENSORS,
+                        default=options.get(CONF_NOTIFY_SENSORS, []),
+                    ): EntitySelector(
+                        EntitySelectorConfig(
+                            domain="sensor", integration="mobile_app", multiple=True
+                        )
+                    ),
+                    vol.Required(
+                        CONF_NOTIFY_PACKAGE,
+                        default=options.get(
+                            CONF_NOTIFY_PACKAGE, DEFAULT_NOTIFY_PACKAGE
+                        ),
+                    ): TextSelector(),
                 }
             ),
         )

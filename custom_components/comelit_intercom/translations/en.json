@@ -31,10 +31,12 @@
   "options": {
     "step": {
       "init": {
-        "title": "Video settings",
-        "description": "HD is a request to the monitor. Some devices still deliver 320×240.",
+        "title": "Options",
+        "description": "HD is a request to the monitor. Some devices still deliver 320×240. For ring detection, pick the 'Last notification' sensor of each phone where the Comelit app is installed (Home Assistant companion app, notification access granted).",
         "data": {
-          "resolution": "Requested resolution"
+          "resolution": "Requested resolution",
+          "notification_sensors": "Phones' last-notification sensors",
+          "notification_package": "Comelit app package"
         }
       }
     }
@@ -71,6 +73,31 @@
           },
           "last_error": {
             "name": "Last error"
+          }
+        }
+      }
+    },
+    "event": {
+      "ring": {
+        "name": "Doorbell",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring",
+              "call_ended": "Call ended"
+            }
+          },
+          "title": {
+            "name": "Title"
+          },
+          "text": {
+            "name": "Text"
+          },
+          "phone": {
+            "name": "Phone"
+          },
+          "doorbell": {
+            "name": "Doorbell"
           }
         }
       }

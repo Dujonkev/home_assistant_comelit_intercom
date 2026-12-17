@@ -22,3 +22,9 @@ LAST_IMAGE_MAX_AGE = 120
 DISCOVERY_TIMEOUT = 20
 # Seconds a lock entity shows "open" after a release command was accepted.
 LOCK_OPEN_DISPLAY = 5
+# Ring detection from the Comelit app's notification on a phone (HA companion app).
+CONF_NOTIFY_SENSORS = "notification_sensors"
+CONF_NOTIFY_PACKAGE = "notification_package"
+DEFAULT_NOTIFY_PACKAGE = "com.comelit.bigapp"
+# The app updates its call notification while ringing: one ring per window.
+RING_DEBOUNCE = 30
