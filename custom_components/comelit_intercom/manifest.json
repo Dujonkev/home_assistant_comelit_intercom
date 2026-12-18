@@ -1,6 +1,7 @@
 {
   "domain": "comelit_intercom",
   "name": "Comelit Intercom",
+  "categories": ["security_safety.doorbells_intercoms"],
   "codeowners": ["@Dujonkev"],
   "config_flow": true,
   "documentation": "https://github.com/Dujonkev/home_assistant_comelit_intercom",
