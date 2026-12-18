@@ -194,7 +194,7 @@ besoin. iPhone non pris en charge (pas de capteur de notifications).
 Joignez les **diagnostics** (page de l'intégration → ⋮ → *Télécharger les diagnostics* ;
 e-mail et mot de passe y sont masqués), votre modèle de moniteur et votre version de Home
 Assistant dans les [Issues GitHub](https://github.com/Dujonkev/home_assistant_comelit_intercom/issues)
-ou sur le [forum HACF](https://forum.hacf.fr/).
+ou sur le [sujet du forum HACF](https://forum.hacf.fr/t/integration-comelit-intercom-votre-visiophone-comelit-vip-dans-home-assistant/86781).
 
 ## Dépendance aiortc
 
