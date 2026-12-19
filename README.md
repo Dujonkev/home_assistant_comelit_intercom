@@ -14,35 +14,7 @@ de l'application Comelit.
 
 *English summary at the end of this page.*
 
-## Nouveautés 0.3.3
-
-- Action **`comelit_intercom.snapshot`** : photo qui attend le démarrage de la vidéo (jusqu'à 75 s),
-  alors que `camera.snapshot` abandonne après 10 s, souvent avant la première image du moniteur.
-- Reconnexion immédiate quand le moniteur coupe lui-même le flux vidéo (plus d'attente de 10 s).
-- Une liste d'appareils vide renvoyée par le cloud ne fait plus disparaître les entités.
-
-## Nouveautés 0.3.0
-
-- **Sonnette** : une entité événement `event.…_sonnette` (`ring` / `call_ended`) déclenchée par
-  la notification d'appel de l'app Comelit sur votre téléphone. Voir *Détection des appels*.
-- Les diagnostics montrent la réponse brute du cloud (sources `DoorbellEventSource` comprises).
-
-## Nouveautés 0.2.0
-
-- **Interface en français** (configuration, entités, action d'enregistrement).
-- Le bouton d'ouverture s'appelle maintenant **Ouvrir** (le nom forcé « Activate » empêchait la traduction).
-- Nouvelle entité **Porte** (`lock`), désactivée par défaut : pratique pour Google Home, Alexa ou HomeKit.
-- Nouveau capteur de diagnostic **Flux vidéo** par caméra : connecté ou non, résolution reçue, dernière erreur.
-- **Diagnostics téléchargeables** (identifiants masqués) pour signaler un problème.
-- Modèle d'appareil lisible (« ViP camera », « ViP door release »…) au lieu de « ViP endpoint » partout.
-- Liens du manifeste vers ce dépôt, validation HACS + hassfest + tests automatiques sur GitHub.
-
-### 0.1.3
-
-- La dernière image valide reste affichée pendant qu'une connexion vidéo lente se rétablit.
-- La connexion au moniteur reste ouverte 60 s pour que la vue suivante soit immédiate.
-- Nouvel essai 10 s après un échec.
-- Si le cloud Comelit est lent au démarrage, les appareils déjà connus sont réutilisés.
+Les nouveautés de chaque version sont dans le [journal des versions](CHANGELOG.md).
 
 ## Ce que fait l'intégration
 
@@ -52,7 +24,7 @@ de l'application Comelit.
 | Ouvrir la porte | Bouton **Ouvrir** pour chaque appareil `PowerController` |
 | Ouvrir à la voix / HomeKit | Serrure **Porte** (à activer) |
 | Savoir si la vidéo passe | Capteur binaire **Flux vidéo** (diagnostic) |
-| Photo | Action `camera.snapshot` |
+| Photo | Action `comelit_intercom.snapshot` (attend le démarrage de la vidéo) |
 | Clip vidéo | Action `comelit_intercom.record` (MP4 sans son) |
 
 La vidéo démarre à la demande, est partagée entre les vues et les enregistrements, et se
