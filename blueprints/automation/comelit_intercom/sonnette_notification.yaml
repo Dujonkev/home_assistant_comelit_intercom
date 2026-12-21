@@ -1,0 +1,114 @@
+blueprint:
+  name: "Comelit Intercom : Notification d'appel avec photo et ouverture"
+  description: >
+    Lorsqu'un appel est détecté sur la sonnette Comelit, capture une photo avec
+    comelit_intercom.snapshot puis envoie une notification mobile contenant la
+    photo du visiteur et un bouton d'action « Ouvrir la porte ».
+  domain: automation
+  source_url: https://github.com/Dujonkev/home_assistant_comelit_intercom/blob/main/blueprints/automation/comelit_intercom/sonnette_notification.yaml
+  input:
+    ring_entity:
+      name: Entité sonnette Comelit
+      description: Entité event de sonnette exposée par Comelit Intercom.
+      selector:
+        entity:
+          filter:
+            - integration: comelit_intercom
+              domain: event
+    camera_entity:
+      name: Caméra de l'interphone
+      description: Caméra Comelit utilisée pour la capture photo.
+      selector:
+        entity:
+          filter:
+            - integration: comelit_intercom
+              domain: camera
+    door_button:
+      name: Bouton d'ouverture de porte
+      description: Bouton Comelit déclenché lorsque vous appuyez sur « Ouvrir la porte ».
+      selector:
+        entity:
+          filter:
+            - integration: comelit_intercom
+              domain: button
+    notify_device:
+      name: Téléphone à notifier
+      description: Appareil mobile disposant de l'application compagnon Home Assistant.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    snapshot_path:
+      name: Chemin du fichier photo
+      description: >
+        Chemin absolu .jpg autorisé dans allowlist_external_dirs (par exemple
+        /config/www/comelit/dernier_visiteur.jpg).
+      default: /config/www/comelit/dernier_visiteur.jpg
+      selector:
+        text:
+    snapshot_url:
+      name: URL de l'image pour la notification
+      description: >
+        URL accessible par l'app compagnon correspondant au fichier photo
+        (par exemple /local/comelit/dernier_visiteur.jpg).
+      default: /local/comelit/dernier_visiteur.jpg
+      selector:
+        text:
+    action_timeout:
+      name: Délai d'attente de l'action (secondes)
+      description: Durée pendant laquelle le bouton « Ouvrir la porte » reste actif.
+      default: 60
+      selector:
+        number:
+          min: 10
+          max: 300
+          unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  action_open: "OPEN_COMELIT_DOOR_{{ context.id }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input ring_entity
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type == 'ring' }}"
+
+actions:
+  - action: comelit_intercom.snapshot
+    continue_on_error: true
+    target:
+      entity_id: !input camera_entity
+    data:
+      filename: !input snapshot_path
+
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "Interphone"
+    message: >
+      {% set bell = state_attr(trigger.entity_id, 'doorbell') %}
+      {% if bell %}On sonne à {{ bell }} !{% else %}On sonne à l'interphone !{% endif %}
+    data:
+      image: !input snapshot_url
+      tag: comelit_intercom_ring
+      actions:
+        - action: "{{ action_open }}"
+          title: "Ouvrir la porte"
+
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ action_open }}"
+    timeout:
+      seconds: !input action_timeout
+    continue_on_timeout: false
+
+  - action: button.press
+    target:
+      entity_id: !input door_button

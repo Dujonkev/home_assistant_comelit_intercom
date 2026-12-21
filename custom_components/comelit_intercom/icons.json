@@ -1,0 +1,37 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "video": {
+        "default": "mdi:video-outline",
+        "state": {
+          "on": "mdi:video",
+          "off": "mdi:video-off-outline"
+        }
+      }
+    },
+    "button": {
+      "activate": {
+        "default": "mdi:door-open"
+      }
+    },
+    "image": {
+      "last_visitor": {
+        "default": "mdi:account-box-outline"
+      }
+    }
+  },
+  "services": {
+    "record": {
+      "service": "mdi:record-rec"
+    },
+    "snapshot": {
+      "service": "mdi:camera"
+    },
+    "trigger_ring": {
+      "service": "mdi:bell-ring"
+    },
+    "refresh_devices": {
+      "service": "mdi:refresh"
+    }
+  }
+}

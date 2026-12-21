@@ -4,8 +4,8 @@
 [![Validate](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml/badge.svg)](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml)
 
 Intégration **non officielle** qui amène un visiophone **Comelit ViP** dans Home Assistant :
-caméra de l'entrée, ouverture de la porte et enregistrement de clips, avec votre compte
-de l'application Comelit.
+caméra de l'entrée, photo du dernier visiteur, ouverture de la porte, détection d'appel et
+enregistrement de clips, avec votre compte de l'application Comelit.
 
 > Fork maintenu par [@Dujonkev](https://github.com/Dujonkev) du travail de
 > [jorgefspereira](https://github.com/jorgefspereira/home_assistant_comelit_intercom)
@@ -21,11 +21,15 @@ Les nouveautés de chaque version sont dans le [journal des versions](CHANGELOG.
 | Besoin | Entité / action |
 | --- | --- |
 | Voir qui est à l'entrée | Caméra (images JPEG/MJPEG, environ 4 i/s) |
+| Voir le dernier visiteur | Entité image **Dernier visiteur** (mise à jour sur photo ou sonnerie) |
 | Ouvrir la porte | Bouton **Ouvrir** pour chaque appareil `PowerController` |
 | Ouvrir à la voix / HomeKit | Serrure **Porte** (à activer) |
-| Savoir si la vidéo passe | Capteur binaire **Flux vidéo** (diagnostic) |
+| Savoir si la vidéo passe | Capteur binaire **Flux vidéo** (diagnostic, mise à jour push) |
+| Détecter les appels | Événement **Sonnette** (`ring` / `call_ended`) |
 | Photo | Action `comelit_intercom.snapshot` (attend le démarrage de la vidéo) |
-| Clip vidéo | Action `comelit_intercom.record` (MP4 sans son) |
+| Clip vidéo | Action `comelit_intercom.record` (MP4 avec audio si le moniteur en envoie) |
+| Déclencher une sonnerie (iOS / webhook) | Action `comelit_intercom.trigger_ring` |
+| Actualiser les appareils | Action `comelit_intercom.refresh_devices` |
 
 La vidéo démarre à la demande, est partagée entre les vues et les enregistrements, et se
 ferme 60 s après le dernier spectateur.
@@ -44,23 +48,26 @@ ferme 60 s après le dernier spectateur.
 4. **Paramètres → Appareils et services → Ajouter une intégration → Comelit Intercom**.
 5. Connectez-vous avec l'e-mail et le mot de passe de l'application Comelit.
 
-La configuration découvre les appareils sans ouvrir de porte ni lancer la vidéo.
+La configuration découvre les appareils sans ouvrir de porte ni lancer la vidéo. Vous pouvez
+modifier vos identifiants à tout moment via **⋮ → Reconfigurer**.
 
 > Vous veniez du dépôt de jorgefspereira ? Le domaine (`comelit_intercom`) et les
 > identifiants uniques sont identiques : remplacez simplement le dépôt dans HACS,
 > vos entités et automatisations sont conservées.
 
-## Caméra
+## Caméra et dernier visiteur
 
 Les appareils classés `CAMERA` sont activés automatiquement. Les autres appareils avec vidéo
 (platines, standards) sont créés désactivés : activez-les seulement si besoin.
 
-```yaml
-type: picture-entity
-entity: camera.entree
-camera_view: live
-show_state: false
-```
+Chaque caméra expose également une entité image **Dernier visiteur** (`image.*_dernier_visiteur`)
+qui conserve automatiquement la dernière photo prise via `comelit_intercom.snapshot`, et peut
+optionnellement capturer automatiquement une photo à chaque sonnerie (option **Capturer
+automatiquement la photo du dernier visiteur à la sonnerie** dans **Configurer**).
+
+Un exemple complet de tableau de bord (flux en direct, dernier visiteur, état vidéo, dernier
+appel et bouton d'ouverture avec confirmation) est disponible dans
+[`examples/carte-interphone.yaml`](examples/carte-interphone.yaml).
 
 Un premier démarrage à froid peut prendre plusieurs dizaines de secondes ; la dernière bonne
 image est montrée pendant ce temps. Après un échec, l'intégration attend 10 s avant de
@@ -85,7 +92,7 @@ La serrure **Porte** fait la même chose : `lock.open` ou `lock.unlock` ouvre, l
 « ouverte » 5 s puis revient à « verrouillée » (état supposé). Elle est désactivée par défaut
 pour ne pas créer de doublon ; activez-la dans les entités de l'appareil.
 
-## Photos et clips
+## Photos, clips et actions
 
 Autorisez un dossier dans `configuration.yaml`, puis redémarrez :
 
@@ -113,59 +120,81 @@ data:
 ```
 
 Durée : 1 à 300 s, comptées à partir de la première image. Le fichier est écrit à part puis
-vérifié avant de remplacer l'ancien. `camera.record` et `camera.play_stream` ne sont pas pris
-en charge.
+vérifié avant de remplacer l'ancien. L'audio est inclus automatiquement si le moniteur en
+envoie sur la session WebRTC. `camera.record` et `camera.play_stream` ne sont pas pris en
+charge.
+
+### Actualiser les appareils sans redémarrer
+
+```yaml
+action: comelit_intercom.refresh_devices
+```
+
+Relance la découverte cloud, met à jour le cache des appareils et recharge l'intégration.
 
 ## Détection des appels
 
 Le cloud Comelit déclare des sources de sonnette (`DoorbellEventSource`) mais n'envoie les appels
 qu'à l'app officielle (notification push) et aux assistants vocaux : aucune adresse ne permet de
-les lire. L'intégration s'appuie donc sur la notification d'appel reçue par votre téléphone :
+les lire. Deux méthodes sont prises en charge :
+
+### 1. Via un téléphone Android (app compagnon Home Assistant)
 
 1. Installez l'app Comelit (connectée au même compte) et l'app compagnon Home Assistant sur le
    téléphone, notifications Comelit activées.
 2. Dans l'app compagnon : **Paramètres → Gérer les capteurs → Dernière notification** : activez-le
    et accordez l'**accès aux notifications** (Android uniquement). Activez aussi
    **Dernière notification supprimée** pour l'événement *Appel terminé*.
-3. Intégration → **Configurer** → choisissez le capteur *Dernière notification* du téléphone.
+3. Intégration → **Configurer** → choisissez le capteur *Dernière notification* de chaque téléphone.
 
-À chaque appel, `event.interphone_comelit_sonnette` passe à `ring` avec les attributs `title`,
-`text`, `phone` et `doorbell` (nom de la sonnette si le texte le mentionne). Exemple :
+Les notifications de service et d'appel manqué sont filtrées automatiquement via l'option
+**Mots-clés de notification ignorés** (par défaut : `service is running`, `appel manqué`,
+`missed call`). Si plusieurs téléphones sont configurés, un anti-rebond de 30 s évite tout
+doublon même si le premier téléphone a déjà fermé la notification.
+
+### 2. Via Raccourcis iOS, Apple Watch ou webhook (`comelit_intercom.trigger_ring`)
 
 ```yaml
-triggers:
-  - trigger: state
-    entity_id: event.interphone_comelit_sonnette
-conditions:
-  - condition: state
-    entity_id: event.interphone_comelit_sonnette
-    attribute: event_type
-    state: ring
-actions:
-  - action: notify.notify
-    data:
-      message: "On sonne à l'interphone !"
+action: comelit_intercom.trigger_ring
+data:
+  title: "Interphone"
+  text: "On sonne à l'entrée"
+  source: "ios_shortcut"
 ```
 
-Le délai dépend de la notification Comelit (en général quelques secondes) et le téléphone doit être
-allumé et connecté. Un appel manqué peut redéclencher `ring` : filtrez sur l'attribut `text` si
-besoin. iPhone non pris en charge (pas de capteur de notifications).
+Cette action déclenche directement l'entité événement `event.comelit_intercom_sonnette` (et la
+capture automatique du **Dernier visiteur** si l'option est activée).
+
+À chaque appel, `event.comelit_intercom_sonnette` passe à `ring` avec les attributs `title`,
+`text`, `phone` et `doorbell` (nom de la sonnette si le texte le mentionne).
+
+## Blueprints prêts à l'emploi
+
+Deux blueprints d'automatisation sont fournis dans `blueprints/automation/comelit_intercom/` :
+
+- **[`sonnette_notification.yaml`](blueprints/automation/comelit_intercom/sonnette_notification.yaml)** :
+  à la sonnerie, capture une photo avec `comelit_intercom.snapshot`, envoie une notification
+  mobile avec la photo du visiteur et un bouton d'action **Ouvrir la porte**.
+- **[`enregistrement_sonnette.yaml`](blueprints/automation/comelit_intercom/enregistrement_sonnette.yaml)** :
+  à la sonnerie, enregistre automatiquement un clip MP4 de 20 s (durée configurable).
 
 ## Limites
 
 - **Dépend du cloud Comelit** pour la connexion, la signalisation et l'ouverture de porte.
-- **Sonnette via le téléphone** : la détection d'appel passe par la notification Android de l'app
-  Comelit (voir plus haut), pas directement par le cloud.
-- Pas d'audio, d'interphonie, d'enregistrement continu ni de flux RTSP/HLS/WebRTC natif.
-- Les nouveaux appareils du compte apparaissent après un rechargement de l'intégration.
+- **Sonnette via le téléphone / déclencheur externe** : la détection d'appel passe par la
+  notification Android de l'app Comelit ou par `comelit_intercom.trigger_ring`, pas directement
+  par le cloud.
+- Pas d'interphonie bidirectionnelle (talkback), d'enregistrement continu ni de flux
+  RTSP/HLS/WebRTC natif.
 - Le moniteur peut limiter les sessions simultanées : fermez l'app officielle si la caméra
   reste noire.
 
 ## Signaler un problème
 
 Joignez les **diagnostics** (page de l'intégration → ⋮ → *Télécharger les diagnostics* ;
-e-mail et mot de passe y sont masqués), votre modèle de moniteur et votre version de Home
-Assistant dans les [Issues GitHub](https://github.com/Dujonkev/home_assistant_comelit_intercom/issues)
+identifiants, capteurs de téléphone et identifiants cloud y sont masqués), votre modèle de
+moniteur et votre version de Home Assistant dans les
+[Issues GitHub](https://github.com/Dujonkev/home_assistant_comelit_intercom/issues)
 ou sur le [sujet du forum HACF](https://forum.hacf.fr/t/integration-comelit-intercom-votre-visiophone-comelit-vip-dans-home-assistant/86781).
 
 ## Dépendance aiortc
@@ -186,9 +215,12 @@ point de connexion officiel de Comelit ; jetons, réponses et SDP ne sont jamais
 ## English summary
 
 Unofficial Home Assistant integration for Comelit ViP intercoms through the Comelit cloud:
-entrance camera (JPEG/MJPEG), door release button, optional lock entity (assumed state),
-a diagnostic *Video stream* connectivity sensor, MP4 recording action and redacted
-diagnostics. Install as a HACS custom repository
-(`https://github.com/Dujonkev/home_assistant_comelit_intercom`, type Integration).
-Ring events come from the Comelit app notification on an Android phone (companion app *Last notification* sensor). Audio and talkback are not supported. Fork of
-[jorgefspereira/home_assistant_comelit_intercom](https://github.com/jorgefspereira/home_assistant_comelit_intercom).
+entrance camera (JPEG/MJPEG), *Last visitor* image entity, door release button, optional lock
+entity (assumed state), push-updated diagnostic *Video stream* connectivity sensor, MP4
+recording action (with optional audio muxing), `trigger_ring` and `refresh_devices` actions,
+reconfigure flow, blueprints, Lovelace card example, and redacted diagnostics. Install as a
+HACS custom repository (`https://github.com/Dujonkev/home_assistant_comelit_intercom`, type
+Integration). Ring events come from the Comelit app notification on an Android phone (companion
+app *Last notification* sensor, with configurable ignored keywords and multi-phone debounce) or
+from external triggers via `comelit_intercom.trigger_ring`. Two-way talkback is not supported.
+Fork of [jorgefspereira/home_assistant_comelit_intercom](https://github.com/jorgefspereira/home_assistant_comelit_intercom).

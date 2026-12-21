@@ -5,6 +5,7 @@ from fractions import Fraction
 from unittest.mock import AsyncMock
 
 import av
+import numpy as np
 import pytest
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, VideoStreamTrack
 
@@ -12,12 +13,21 @@ from custom_components.comelit_intercom import media
 from custom_components.comelit_intercom.api import ComelitAuthError, ComelitError
 
 
-def frame(number=0):
-    result = av.VideoFrame(width=64, height=48, format="yuv420p")
+def frame(number=0, width=64, height=48):
+    result = av.VideoFrame(width=width, height=height, format="yuv420p")
     for plane in result.planes:
         plane.update(bytes(plane.buffer_size))
     result.pts = number * 3600
     result.time_base = Fraction(1, 90000)
+    return result
+
+
+def audio_frame(number=0, samples=960, rate=48000):
+    pcm = np.zeros((1, samples), dtype=np.int16)
+    result = av.AudioFrame.from_ndarray(pcm, format="s16", layout="mono")
+    result.sample_rate = rate
+    result.pts = number * samples
+    result.time_base = Fraction(1, rate)
     return result
 
 
@@ -52,18 +62,27 @@ async def test_session_waits_for_decoded_frame_and_reports_failure():
         await session.close()
 
 
-async def test_frame_timeout_invalidates_session_and_reports_transport_state():
+async def test_cold_start_returns_frame_one_immediately():
+    session = media.VideoSession(AsyncMock(), "cam", "HD")
+    try:
+        session.frame, session.sequence = frame(1), 1
+        jpeg = await session.image()
+        assert jpeg.startswith(b"\xff\xd8")
+        assert session._jpeg_sequence == 1
+    finally:
+        await session.close()
+
+
+async def test_frame_timeout_reports_transport_state_without_poisoning_session():
     session = media.VideoSession(AsyncMock(), "cam", "HD")
     try:
         with pytest.raises(ComelitError, match="timeout.*connection=new.*ICE=new"):
             await session.next_frame(0, timeout=0.01)
-        assert session.failure
-        assert "video frames=0" in session.failure
-        assert session.changed.is_set()
-        # Even a late frame must not turn a failed connection into a usable one.
+        # Single consumer timeout must not poison the shared session for other consumers.
+        assert session.failure is None
         session.frame, session.sequence = frame(), 1
-        with pytest.raises(ComelitError, match="timeout"):
-            await session.next_frame(0)
+        seq, actual = await session.next_frame(0)
+        assert seq == 1 and actual.width == 64
     finally:
         await session.close()
 
@@ -104,6 +123,7 @@ async def test_shared_session_idle_cleanup_and_reconnect(monkeypatch):
     manager = media.VideoManager(AsyncMock(), "cam", "HD")
     await asyncio.gather(manager.image(), manager.image())
     assert len(instances) == 1
+    assert manager.status()["last_image_at"] is not None
     await asyncio.sleep(0.03)
     assert instances[0].closed
     await manager.image()
@@ -112,6 +132,38 @@ async def test_shared_session_idle_cleanup_and_reconnect(monkeypatch):
     assert instances[1].closed
     with pytest.raises(ComelitError, match="shutting down"):
         await manager.image()
+
+
+async def test_acquire_cancellation_does_not_leak_users(monkeypatch):
+    entered = asyncio.Event()
+
+    class FakeSession:
+        closed = False
+        failure = None
+        sequence = 1
+
+        async def start(self):
+            pass
+
+        async def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(media, "VideoSession", lambda *args: FakeSession())
+    manager = media.VideoManager(AsyncMock(), "cam", "HD")
+
+    async def consumer():
+        async with manager.acquire():
+            entered.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(consumer())
+    await entered.wait()
+    assert manager._users == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert manager._users == 0
+    await manager.close()
 
 
 @pytest.mark.parametrize("ticks", [3000, 3600, 6000])
@@ -134,6 +186,41 @@ def test_mp4_is_decodable_and_input_timestamps_not_mutated(tmp_path, ticks):
     finally:
         writer.cleanup()
     assert not list(tmp_path.glob(".comelit-*"))
+
+
+def test_mp4_handles_mid_recording_resolution_change(tmp_path):
+    output = tmp_path / "switch.mp4"
+    writer = media._Recording(output)
+    writer.open()
+    try:
+        for index in range(10):
+            sample = frame(index, width=64, height=48)
+            writer.write(sample)
+        for index in range(10, 20):
+            sample = frame(index, width=128, height=96)
+            writer.write(sample)
+        writer.finish()
+        with av.open(str(output)) as container:
+            decoded = list(container.decode(video=0))
+            assert len(decoded) == 20
+            assert all((f.width, f.height) == (64, 48) for f in decoded)
+    finally:
+        writer.cleanup()
+
+
+def test_mp4_muxes_optional_audio_track(tmp_path):
+    output = tmp_path / "with_audio.mp4"
+    writer = media._Recording(output, with_audio=True, audio_sample_rate=48000)
+    writer.open()
+    try:
+        for index in range(10):
+            writer.write(frame(index), [audio_frame(index)])
+        writer.finish()
+        with av.open(str(output)) as container:
+            assert len(list(container.decode(video=0))) == 10
+            assert container.streams.audio
+    finally:
+        writer.cleanup()
 
 
 async def test_failed_recording_preserves_existing_file(monkeypatch, tmp_path):

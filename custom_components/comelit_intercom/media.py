@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import tempfile
+import time
 import uuid
+from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
@@ -32,10 +36,19 @@ from .const import (
     THUMBNAIL_WAIT,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 # The monitor ends each video session by itself after a while. That is a normal
 # end, not an outage: reconnect at once instead of cooling down.
 STREAM_ENDED = "Video frames stopped arriving"
 CONNECTION_CLOSED = "Video connection closed"
+
+
+def _loop_time() -> float:
+    try:
+        return asyncio.get_running_loop().time()
+    except RuntimeError:
+        return time.monotonic()
 
 
 def _ended_normally(session, message: str | None) -> bool:
@@ -66,6 +79,25 @@ def _jpeg(frame: av.VideoFrame) -> bytes:
     return output.getvalue()
 
 
+def _copy_video_frame(frame: av.VideoFrame, width: int, height: int) -> av.VideoFrame:
+    """Reformat/copy to yuv420p at target size without mutating shared input."""
+    copy = frame.reformat(width=width, height=height, format="yuv420p")
+    if copy is not frame:
+        return copy
+    # PyAV returns self when width, height, and pixel format already match.
+    cloned = av.VideoFrame(width=width, height=height, format="yuv420p")
+    if all(
+        dst.line_size == src.line_size and dst.buffer_size == src.buffer_size
+        for dst, src in zip(cloned.planes, frame.planes, strict=True)
+    ):
+        for dst, src in zip(cloned.planes, frame.planes, strict=True):
+            dst.update(src)
+        return cloned
+    return av.VideoFrame.from_ndarray(
+        frame.to_ndarray(format="yuv420p"), format="yuv420p"
+    )
+
+
 class VideoSession:
     """One monitor connection. A track event alone does not imply usable video."""
 
@@ -83,11 +115,33 @@ class VideoSession:
         self.changed = asyncio.Event()
         self.failure: str | None = None
         self.closed = False
+        self.on_state_change: Callable[[], None] | None = None
+        self.has_audio = False
+        self.audio_sample_rate = 48000
+        self.audio_channels = 1
+        self._audio_queues: set[asyncio.Queue[av.AudioFrame]] = set()
         self._readers: set[asyncio.Task] = set()
         self._jpeg_lock = asyncio.Lock()
         self._jpeg: bytes | None = None
+        self._jpeg_sequence = 0
         self._jpeg_at = 0.0
         self._channels = {}
+
+    def _emit_state_change(self) -> None:
+        callback = self.on_state_change
+        if callback is not None:
+            try:
+                callback()
+            except Exception:
+                _LOGGER.debug("Video session state listener failed", exc_info=True)
+
+    def subscribe_audio(self) -> asyncio.Queue[av.AudioFrame]:
+        queue: asyncio.Queue[av.AudioFrame] = asyncio.Queue(maxsize=200)
+        self._audio_queues.add(queue)
+        return queue
+
+    def unsubscribe_audio(self, queue: asyncio.Queue[av.AudioFrame]) -> None:
+        self._audio_queues.discard(queue)
 
     def _timeout_message(self, message: str) -> str:
         """Report transport progress without SDP, addresses or credentials."""
@@ -116,6 +170,7 @@ class VideoSession:
             if self.pc.connectionState in ("failed", "closed"):
                 self.failure = CONNECTION_CLOSED
                 self.changed.set()
+                self._emit_state_change()
 
         for label in ("libcomelit-channel", "iu-channel"):
             channel = self.pc.createDataChannel(label, ordered=True)
@@ -124,16 +179,26 @@ class VideoSession:
 
                 @channel.on("open")
                 def on_open(channel=channel):
-                    channel.send(
-                        json.dumps(
-                            {
-                                "jsonrpc": "2.0",
-                                "method": "set-video-resolution",
-                                "params": {"resolution": self.resolution},
-                                "id": 1,
-                            }
+                    if self.closed:
+                        return
+                    try:
+                        channel.send(
+                            json.dumps(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "method": "set-video-resolution",
+                                    "params": {"resolution": self.resolution},
+                                    "id": 1,
+                                }
+                            )
                         )
-                    )
+                    except Exception:
+                        _LOGGER.debug(
+                            "Failed to send video resolution command", exc_info=True
+                        )
+                        self.failure = "Failed to send video start command"
+                        self.changed.set()
+                        self._emit_state_change()
 
                 @channel.on("message")
                 def on_message(message):
@@ -148,6 +213,7 @@ class VideoSession:
                         ):
                             self.failure = "Monitor rejected the video start command"
                             self.changed.set()
+                            self._emit_state_change()
                     except (ValueError, TypeError, AttributeError):
                         pass
 
@@ -181,13 +247,32 @@ class VideoSession:
                     self.frame = frame
                     self.sequence += 1
                     self.changed.set()
-                # Drain negotiated audio without requiring audio frames for success.
+                    if self.sequence == 1:
+                        self._emit_state_change()
+                elif track.kind == "audio":
+                    self.has_audio = True
+                    if getattr(frame, "sample_rate", None):
+                        self.audio_sample_rate = int(frame.sample_rate)
+                    layout = getattr(frame, "layout", None)
+                    if getattr(layout, "nb_channels", None):
+                        self.audio_channels = int(layout.nb_channels)
+                    for queue in tuple(self._audio_queues):
+                        if queue.full():
+                            try:
+                                queue.get_nowait()
+                            except asyncio.QueueEmpty:
+                                pass
+                        try:
+                            queue.put_nowait(frame)
+                        except asyncio.QueueFull:
+                            pass
         except asyncio.CancelledError:
             raise
         except (MediaStreamError, RuntimeError, ValueError):
             if track.kind == "video":
                 self.failure = STREAM_ENDED
                 self.changed.set()
+                self._emit_state_change()
 
     async def next_frame(self, after: int, timeout: float = FRAME_TIMEOUT):
         try:
@@ -200,11 +285,9 @@ class VideoSession:
                     self.changed.clear()
                     await self.changed.wait()
         except TimeoutError:
-            self.failure = self._timeout_message(
-                "No video frames arrived before the timeout"
-            )
-            self.changed.set()
-            raise ComelitError(self.failure) from None
+            raise ComelitError(
+                self._timeout_message("No video frames arrived before the timeout")
+            ) from None
 
     async def image(self) -> bytes:
         async with self._jpeg_lock:
@@ -215,9 +298,12 @@ class VideoSession:
                 and not self.failure
             ):
                 return self._jpeg
-            # Require a fresh frame, rather than serving a frozen image indefinitely.
-            _, frame = await self.next_frame(self.sequence)
+            # Encode frame #1 immediately on cold start or any newer arrived
+            # frame; otherwise wait for a fresh frame instead of serving stale video.
+            after = min(self.sequence, self._jpeg_sequence)
+            sequence, frame = await self.next_frame(after)
             self._jpeg = await asyncio.to_thread(_jpeg, frame)
+            self._jpeg_sequence = sequence
             self._jpeg_at = asyncio.get_running_loop().time()
             return self._jpeg
 
@@ -225,7 +311,9 @@ class VideoSession:
         if self.closed:
             return
         self.closed = True
+        self._audio_queues.clear()
         self.changed.set()
+        self._emit_state_change()
         tasks = list(self._readers)
         for task in tasks:
             task.cancel()
@@ -236,13 +324,27 @@ class VideoSession:
 class _Recording:
     """All methods run sequentially in the executor, including disk I/O and codecs."""
 
-    def __init__(self, destination: Path):
+    def __init__(
+        self,
+        destination: Path,
+        *,
+        with_audio: bool = False,
+        audio_sample_rate: int = 48000,
+        audio_channels: int = 1,
+    ):
         self.destination = destination
+        self.with_audio = with_audio
+        self.audio_sample_rate = audio_sample_rate
+        self.audio_channels = audio_channels
         self.pending: Path | None = None
         self.container = None
         self.stream = None
+        self.audio_stream = None
+        self.audio_resampler = None
+        self.audio_pts = 0
         self.first_time = None
         self.last_pts = -1
+        self._muxed = False
 
     def open(self) -> None:
         fd, name = tempfile.mkstemp(
@@ -251,7 +353,22 @@ class _Recording:
         os.close(fd)
         self.pending = Path(name)
 
-    def write(self, frame: av.VideoFrame) -> None:
+    def _init_audio_stream(self, sample_rate: int, channels: int) -> None:
+        if self.container is None or self.audio_stream is not None or self._muxed:
+            return
+        layout = "mono" if channels <= 1 else "stereo"
+        rate = sample_rate or 48000
+        self.audio_stream = self.container.add_stream("aac", rate=rate)
+        self.audio_stream.codec_context.layout = layout
+        self.audio_resampler = av.AudioResampler(
+            format="fltp", layout=layout, rate=rate
+        )
+
+    def write(
+        self,
+        frame: av.VideoFrame,
+        audio_frames: list[av.AudioFrame] | None = None,
+    ) -> None:
         if self.container is None:
             self.container = av.open(str(self.pending), mode="w", format="mp4")
             self.stream = self.container.add_stream("libx264", rate=25)
@@ -262,8 +379,26 @@ class _Recording:
             self.stream.time_base = Fraction(1, 90000)
             self.stream.codec_context.time_base = Fraction(1, 90000)
             self.stream.options = {"preset": "ultrafast", "crf": "23"}
-        # Copy: do not mutate frames shared with snapshots or another recorder.
-        copy = av.VideoFrame.from_image(frame.to_image())
+            if self.with_audio or audio_frames:
+                rate = self.audio_sample_rate
+                channels = self.audio_channels
+                if audio_frames:
+                    first_audio = audio_frames[0]
+                    if getattr(first_audio, "sample_rate", None):
+                        rate = int(first_audio.sample_rate)
+                    layout = getattr(first_audio, "layout", None)
+                    if getattr(layout, "nb_channels", None):
+                        channels = int(layout.nb_channels)
+                try:
+                    self._init_audio_stream(rate, channels)
+                except (av.FFmpegError, ValueError, RuntimeError):
+                    _LOGGER.debug(
+                        "Audio stream initialization failed; recording video only",
+                        exc_info=True,
+                    )
+                    self.audio_stream = None
+                    self.audio_resampler = None
+        copy = _copy_video_frame(frame, self.stream.width, self.stream.height)
         stamp = (
             float(frame.time)
             if frame.time is not None
@@ -276,12 +411,48 @@ class _Recording:
         self.last_pts = copy.pts
         for packet in self.stream.encode(copy):
             self.container.mux(packet)
+            self._muxed = True
+        if audio_frames:
+            for audio_frame in audio_frames:
+                self.write_audio(audio_frame)
+
+    def write_audio(self, frame: av.AudioFrame) -> None:
+        if self.container is None or self.audio_stream is None:
+            return
+        if self.audio_resampler is None:
+            return
+        try:
+            for resampled in self.audio_resampler.resample(frame):
+                resampled.pts = self.audio_pts
+                resampled.time_base = Fraction(1, self.audio_stream.rate)
+                self.audio_pts += resampled.samples
+                for packet in self.audio_stream.encode(resampled):
+                    self.container.mux(packet)
+                    self._muxed = True
+        except (av.FFmpegError, ValueError, RuntimeError):
+            _LOGGER.debug("Skipping audio frame during recording", exc_info=True)
 
     def finish(self) -> None:
         if self.container is None:
             raise ComelitError("Recording contains no video")
         for packet in self.stream.encode(None):
             self.container.mux(packet)
+            self._muxed = True
+        if self.audio_stream is not None:
+            try:
+                if self.audio_resampler is not None:
+                    for resampled in self.audio_resampler.resample(None):
+                        resampled.pts = self.audio_pts
+                        resampled.time_base = Fraction(1, self.audio_stream.rate)
+                        self.audio_pts += resampled.samples
+                        for packet in self.audio_stream.encode(resampled):
+                            self.container.mux(packet)
+                            self._muxed = True
+                for packet in self.audio_stream.encode(None):
+                    self.container.mux(packet)
+                    self._muxed = True
+            except (av.FFmpegError, ValueError, RuntimeError):
+                _LOGGER.debug("Skipping audio flush error", exc_info=True)
         self.container.close()
         self.container = None
         with av.open(str(self.pending)) as check:
@@ -296,6 +467,18 @@ class _Recording:
         finally:
             if self.pending:
                 self.pending.unlink(missing_ok=True)
+
+
+def _drain_audio(queue: asyncio.Queue[av.AudioFrame] | None) -> list[av.AudioFrame]:
+    if queue is None:
+        return []
+    frames: list[av.AudioFrame] = []
+    while True:
+        try:
+            frames.append(queue.get_nowait())
+        except asyncio.QueueEmpty:
+            break
+    return frames
 
 
 async def _io(function, *args):
@@ -314,7 +497,7 @@ class VideoManager:
     def __init__(self, client: ComelitClient, endpoint_id: str, resolution: str):
         self.client, self.endpoint_id, self.resolution = client, endpoint_id, resolution
         self._session: VideoSession | None = None
-        self._lock = asyncio.Lock()
+        self._start_lock = asyncio.Lock()
         self._users = 0
         self._idle: asyncio.Task | None = None
         self._closed = False
@@ -323,15 +506,52 @@ class VideoManager:
         self._image_task: asyncio.Task | None = None
         self._retry_after = 0.0
         self._retry_error: tuple[type[ComelitError], str] | None = None
+        self._cooldown_timer: asyncio.TimerHandle | None = None
         self._last_image: bytes | None = None
         self._last_image_at = 0.0
+        self._last_image_iso: str | None = None
         self._last_size: str | None = None
         self.last_error: str | None = None
+        self._status_listeners: set[Callable[[], None]] = set()
+
+    def add_status_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Register a push callback invoked when connection/status changes."""
+        self._status_listeners.add(listener)
+
+        def remove() -> None:
+            self._status_listeners.discard(listener)
+
+        return remove
+
+    def _notify_status(self) -> None:
+        for listener in tuple(self._status_listeners):
+            try:
+                listener()
+            except Exception:
+                _LOGGER.debug("Video status listener failed", exc_info=True)
+
+    def _cancel_cooldown_timer(self) -> None:
+        if self._cooldown_timer is not None:
+            self._cooldown_timer.cancel()
+            self._cooldown_timer = None
 
     def _defer_retry(self, error: ComelitError) -> None:
-        self._retry_after = asyncio.get_running_loop().time() + RETRY_DELAY
+        self._cancel_cooldown_timer()
+        now = _loop_time()
+        self._retry_after = now + RETRY_DELAY
         self._retry_error = (type(error), str(error))
         self.last_error = str(error) or None
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is not None and not self._closed:
+            self._cooldown_timer = loop.call_later(RETRY_DELAY, self._on_cooldown_done)
+        self._notify_status()
+
+    def _on_cooldown_done(self) -> None:
+        self._cooldown_timer = None
+        self._notify_status()
 
     @property
     def connected(self) -> bool:
@@ -346,19 +566,14 @@ class VideoManager:
 
     def status(self) -> dict:
         """Snapshot for entities and diagnostics. Never contains SDP or tokens."""
-        loop = asyncio.get_running_loop()
-        now = loop.time()
+        now = _loop_time()
         session = self._session
         return {
             "connected": self.connected,
             "cooling_down": self._retry_error is not None and now < self._retry_after,
             "resolution_requested": self.resolution,
             "resolution_received": self._last_size,
-            "last_image_age": (
-                round(now - self._last_image_at)
-                if self._last_image is not None
-                else None
-            ),
+            "last_image_at": self._last_image_iso,
             "frames_in_session": session.sequence if session else 0,
             "last_error": self.last_error,
         }
@@ -366,72 +581,88 @@ class VideoManager:
     @asynccontextmanager
     async def acquire(self):
         task = asyncio.current_task()
-        self._consumers.add(task)
+        if task is not None:
+            self._consumers.add(task)
         acquired = False
         session = None
         try:
-            async with self._lock:
+            async with self._start_lock:
                 if self._closed:
                     raise ComelitError("Video manager is shutting down")
                 if self._idle:
                     self._idle.cancel()
                     self._idle = None
                 if self._session and (self._session.failure or self._session.closed):
-                    if not _ended_normally(self._session, self._session.failure):
+                    old_session, self._session = self._session, None
+                    if not _ended_normally(old_session, old_session.failure):
                         self._defer_retry(
-                            ComelitError(
-                                self._session.failure or "Video session closed"
-                            )
+                            ComelitError(old_session.failure or "Video session closed")
                         )
-                    await self._session.close()
-                    self._session = None
+                    else:
+                        self._notify_status()
+                    await old_session.close()
                 if self._session is None:
                     if (
                         self._retry_error is not None
-                        and asyncio.get_running_loop().time() < self._retry_after
+                        and _loop_time() < self._retry_after
                     ):
                         error_type, message = self._retry_error
                         raise error_type(f"Camera reconnect is cooling down: {message}")
-                    session = VideoSession(
+                    new_session = VideoSession(
                         self.client, self.endpoint_id, self.resolution
                     )
+                    new_session.on_state_change = self._notify_status
                     try:
-                        await session.start()
+                        await new_session.start()
                     except ComelitError as err:
                         self._defer_retry(err)
                         raise
-                    self._session = session
+                    if self._closed:
+                        await new_session.close()
+                        raise ComelitError("Video manager is shutting down")
+                    self._session = new_session
                     self._retry_error = None
+                    self._cancel_cooldown_timer()
+                    self._notify_status()
                 self._users += 1
                 acquired = True
                 session = self._session
             yield session
         except ComelitError as err:
             # A stalled stream must not be reused by the next preview or recording.
-            if acquired:
-                async with self._lock:
-                    if self._session is session:
-                        self._session = None
-                        if not _ended_normally(session, str(err)):
-                            self._defer_retry(err)
-                        await session.close()
+            if acquired and self._session is session:
+                self._session = None
+                if not _ended_normally(session, str(err)):
+                    self._defer_retry(err)
+                else:
+                    self._notify_status()
+                await session.close()
             raise
         finally:
-            self._consumers.discard(task)
+            if task is not None:
+                self._consumers.discard(task)
             if acquired:
-                async with self._lock:
-                    self._users -= 1
-                    if not self._users and not self._closed:
-                        self._idle = asyncio.create_task(self._close_idle())
+                # Synchronous release: never awaits a lock, so cancellation cannot
+                # leak _users and release is never blocked behind session.start().
+                self._users -= 1
+                if (
+                    not self._users
+                    and not self._closed
+                    and self._session is not None
+                    and (self._idle is None or self._idle.done())
+                ):
+                    self._idle = asyncio.create_task(self._close_idle())
 
     async def _close_idle(self):
         await asyncio.sleep(IDLE_TIMEOUT)
-        async with self._lock:
-            if not self._users and self._session:
-                session, self._session = self._session, None
-                # Do not allow acquire() to cancel an in-progress close.
-                self._idle = None
-                await session.close()
+        if self._users or self._session is None:
+            self._idle = None
+            return
+        session, self._session = self._session, None
+        # Do not allow acquire() to cancel an in-progress close.
+        self._idle = None
+        self._notify_status()
+        await session.close()
 
     async def image(self) -> bytes:
         # HA can abandon a thumbnail after 10 seconds. Let the bounded startup
@@ -457,7 +688,7 @@ class VideoManager:
     def _recent_image(self) -> bytes | None:
         if self._last_image is None:
             return None
-        age = asyncio.get_running_loop().time() - self._last_image_at
+        age = _loop_time() - self._last_image_at
         return self._last_image if age <= LAST_IMAGE_MAX_AGE else None
 
     @staticmethod
@@ -479,7 +710,9 @@ class VideoManager:
                 if attempt or str(err) not in (STREAM_ENDED, CONNECTION_CLOSED):
                     raise
         self._last_image = image
-        self._last_image_at = asyncio.get_running_loop().time()
+        self._last_image_at = _loop_time()
+        self._last_image_iso = datetime.now(UTC).isoformat()
+        self._notify_status()
         return image
 
     async def record(self, destination: Path, duration: int) -> None:
@@ -490,19 +723,57 @@ class VideoManager:
                 written = False
                 try:
                     async with self.acquire() as session:
-                        writer = _Recording(destination)
+                        subscribe = getattr(session, "subscribe_audio", None)
+                        unsubscribe = getattr(session, "unsubscribe_audio", None)
+                        audio_queue = (
+                            subscribe()
+                            if callable(subscribe)
+                            and not asyncio.iscoroutinefunction(subscribe)
+                            else None
+                        )
                         try:
-                            await _io(writer.open)
                             sequence, frame = await session.next_frame(0)
-                            deadline = asyncio.get_running_loop().time() + duration
-                            await _io(writer.write, frame)
-                            written = True
-                            while asyncio.get_running_loop().time() < deadline:
-                                sequence, frame = await session.next_frame(sequence)
-                                await _io(writer.write, frame)
-                            await _io(writer.finish)
+                            initial_audio = _drain_audio(audio_queue)
+                            session_has_audio = getattr(session, "has_audio", False)
+                            has_audio = bool(
+                                (
+                                    isinstance(session_has_audio, bool)
+                                    and session_has_audio
+                                )
+                                or initial_audio
+                            )
+                            raw_rate = getattr(session, "audio_sample_rate", 48000)
+                            raw_channels = getattr(session, "audio_channels", 1)
+                            writer = _Recording(
+                                destination,
+                                with_audio=has_audio,
+                                audio_sample_rate=(
+                                    raw_rate if isinstance(raw_rate, int) else 48000
+                                ),
+                                audio_channels=(
+                                    raw_channels if isinstance(raw_channels, int) else 1
+                                ),
+                            )
+                            try:
+                                await _io(writer.open)
+                                deadline = asyncio.get_running_loop().time() + duration
+                                await _io(writer.write, frame, initial_audio)
+                                written = True
+                                while asyncio.get_running_loop().time() < deadline:
+                                    sequence, frame = await session.next_frame(sequence)
+                                    await _io(
+                                        writer.write, frame, _drain_audio(audio_queue)
+                                    )
+                                await _io(writer.finish)
+                            finally:
+                                await _io(writer.cleanup)
                         finally:
-                            await _io(writer.cleanup)
+                            if (
+                                audio_queue is not None
+                                and callable(unsubscribe)
+                                and not asyncio.iscoroutinefunction(unsubscribe)
+                            ):
+                                unsubscribe(audio_queue)
                     return
                 except ComelitError as err:
                     # Retry once only if the monitor ended the session before
@@ -516,17 +787,19 @@ class VideoManager:
 
     async def close(self) -> None:
         self._closed = True
+        self._cancel_cooldown_timer()
         if self._image_task and not self._image_task.done():
             self._image_task.cancel()
             await asyncio.gather(self._image_task, return_exceptions=True)
         if self._idle:
             self._idle.cancel()
             await asyncio.gather(self._idle, return_exceptions=True)
+            self._idle = None
         tasks = [task for task in self._consumers if task is not asyncio.current_task()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        async with self._lock:
-            if self._session:
-                await self._session.close()
-                self._session = None
+        if self._session is not None:
+            session, self._session = self._session, None
+            await session.close()
+        self._notify_status()

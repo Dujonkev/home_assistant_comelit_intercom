@@ -1,23 +1,36 @@
 """Standard HA JPEG/MJPEG camera backed by the monitor's WebRTC connection."""
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import os
+import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import av
 from homeassistant.components.camera import Camera
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import ComelitAuthError, ComelitError
-from .const import SNAPSHOT_TIMEOUT
+from .api import ComelitAuthError, ComelitError, Endpoint
+from .const import DOMAIN, SNAPSHOT_TIMEOUT
 from .entity import ComelitEntity
+
+if TYPE_CHECKING:
+    from . import ComelitConfigEntry
 
 PARALLEL_UPDATES = 0
 _LOGGER = logging.getLogger(__name__)
 
 
-async def async_setup_entry(hass, entry, async_add_entities):
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ComelitConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
     async_add_entities(
         ComelitCamera(entry, endpoint)
         for endpoint in entry.runtime_data.endpoints
@@ -31,7 +44,7 @@ class ComelitCamera(ComelitEntity, Camera):
     _attr_model = "ViP WebRTC"
     _attr_frame_interval = 0.25
 
-    def __init__(self, entry, endpoint):
+    def __init__(self, entry: ComelitConfigEntry, endpoint: Endpoint) -> None:
         Camera.__init__(self)
         ComelitEntity.__init__(self, entry, endpoint)
         self._attr_unique_id = f"{entry.unique_id}_{endpoint.id}_camera"
@@ -40,7 +53,9 @@ class ComelitCamera(ComelitEntity, Camera):
         self._attr_is_recording = False
         self._image_failed = False
 
-    async def async_camera_image(self, width=None, height=None):
+    async def async_camera_image(
+        self, width: int | None = None, height: int | None = None
+    ) -> bytes | None:
         try:
             image = await self.video.image()
         except ComelitAuthError as err:
@@ -70,21 +85,27 @@ class ComelitCamera(ComelitEntity, Camera):
 
     async def _destination(self, filename: str, suffixes: tuple[str, ...]) -> Path:
         if not Path(filename).is_absolute():
-            raise ServiceValidationError("The filename must be an absolute path")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="relative_path",
+            )
         destination = await self.hass.async_add_executor_job(Path(filename).resolve)
         if destination.suffix.lower() not in suffixes:
             raise ServiceValidationError(
-                f"The filename must end in {' or '.join(suffixes)}"
+                translation_domain=DOMAIN,
+                translation_key="invalid_extension",
+                translation_placeholders={"suffixes": " / ".join(suffixes)},
             )
         if not await self.hass.async_add_executor_job(
             self.hass.config.is_allowed_path, str(destination)
         ):
             raise ServiceValidationError(
-                "The directory is not in allowlist_external_dirs"
+                translation_domain=DOMAIN,
+                translation_key="path_not_allowed",
             )
         return destination
 
-    async def async_snapshot(self, filename: str):
+    async def async_snapshot(self, filename: str) -> None:
         """Save a JPEG, waiting for a cold video start (HA's own snapshot gives up
         after 10 seconds, often before the monitor's first frame)."""
         destination = await self._destination(filename, (".jpg", ".jpeg"))
@@ -93,39 +114,72 @@ class ComelitCamera(ComelitEntity, Camera):
                 image = await self.video.image()
         except ComelitAuthError as err:
             self.start_reauth()
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="auth_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
         except (ComelitError, TimeoutError) as err:
             raise HomeAssistantError(
-                f"Comelit snapshot failed: {err or 'video did not start in time'}"
+                translation_domain=DOMAIN,
+                translation_key="snapshot_failed",
+                translation_placeholders={
+                    "error": str(err) or "video did not start in time"
+                },
             ) from err
+
+        self.entry.runtime_data.notify_snapshot(self.endpoint.id, image)
 
         def write() -> None:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            pending = destination.with_name(f".comelit-{destination.name}")
-            pending.write_bytes(image)
-            os.replace(pending, destination)
+            fd, name = tempfile.mkstemp(
+                prefix=".comelit-", suffix=".jpg", dir=destination.parent
+            )
+            pending = Path(name)
+            try:
+                try:
+                    handle = os.fdopen(fd, "wb")
+                except OSError:
+                    os.close(fd)
+                    raise
+                with handle:
+                    handle.write(image)
+                os.replace(pending, destination)
+            finally:
+                pending.unlink(missing_ok=True)
 
-        await self.hass.async_add_executor_job(write)
+        try:
+            await self.hass.async_add_executor_job(write)
+        except OSError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="snapshot_write_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
-    async def async_record(self, filename: str, duration: int = 20):
+    async def async_record(self, filename: str, duration: int = 20) -> None:
         destination = await self._destination(filename, (".mp4",))
         if self._attr_is_recording:
-            raise HomeAssistantError("A recording is already running for this camera")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="recording_in_progress",
+            )
         self._attr_is_recording = True
         self.async_write_ha_state()
         try:
             await self.video.record(destination, duration)
         except ComelitAuthError as err:
             self.start_reauth()
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="auth_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
         except (ComelitError, OSError, TimeoutError, ValueError, av.FFmpegError) as err:
             raise HomeAssistantError(
-                "Comelit recording failed; existing output was preserved"
+                translation_domain=DOMAIN,
+                translation_key="recording_failed",
             ) from err
         finally:
             self._attr_is_recording = False
             self.async_write_ha_state()
-
-    async def async_will_remove_from_hass(self):
-        await self.video.close()
-        await super().async_will_remove_from_hass()

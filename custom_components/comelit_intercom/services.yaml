@@ -28,3 +28,33 @@ snapshot:
       example: /media/comelit/entree.jpg
       selector:
         text:
+trigger_ring:
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: comelit_intercom
+    title:
+      default: Doorbell
+      example: Doorbell
+      selector:
+        text:
+    text:
+      example: Someone is at the front door
+      selector:
+        text:
+    doorbell:
+      example: Entrance
+      selector:
+        text:
+    source:
+      default: manual
+      example: ios_shortcut
+      selector:
+        text:
+refresh_devices:
+  fields:
+    entry_id:
+      selector:
+        config_entry:
+          integration: comelit_intercom

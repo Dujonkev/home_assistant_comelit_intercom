@@ -8,6 +8,7 @@
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/Dujonkev/home_assistant_comelit_intercom/issues",
+  "loggers": ["custom_components.comelit_intercom"],
   "requirements": [
     "aiortc@https://github.com/aiortc/aiortc/archive/34b5fd3409220e1aeb8b62f2c56a9ae2085ca8c8.zip"
   ],

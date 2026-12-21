@@ -1,0 +1,42 @@
+# Exemple de carte Lovelace pour l'interphone Comelit
+# Remplacez les entity_id ci-dessous par ceux de votre installation :
+#   - camera.entree
+#   - image.entree_dernier_visiteur
+#   - binary_sensor.entree_flux_video
+#   - event.comelit_intercom_sonnette
+#   - button.porte_ouvrir
+
+type: vertical-stack
+title: Interphone
+cards:
+  - type: picture-entity
+    entity: camera.entree
+    name: Flux en direct
+    camera_view: live
+    show_state: false
+
+  - type: picture-entity
+    entity: image.entree_dernier_visiteur
+    name: Dernier visiteur
+    show_state: true
+
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: binary_sensor.entree_flux_video
+        name: Flux vidéo
+      - entity: event.comelit_intercom_sonnette
+        name: Dernier appel
+
+  - type: button
+    entity: button.porte_ouvrir
+    name: Ouvrir la porte
+    icon: mdi:door-open
+    show_state: false
+    tap_action:
+      action: call-service
+      service: button.press
+      target:
+        entity_id: button.porte_ouvrir
+      confirmation:
+        text: Confirmer l'ouverture de la porte ?
