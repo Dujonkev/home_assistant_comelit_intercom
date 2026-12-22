@@ -398,9 +398,15 @@ async def test_remove_entry_cleans_up_storage(hass, monkeypatch):
 
     store = Mock()
     store.async_remove = AsyncMock()
-    monkeypatch.setattr(integration, "Store", Mock(return_value=store))
+    factory = Mock(return_value=store)
+    monkeypatch.setattr(integration, "Store", factory)
     await async_remove_entry(hass, entry())
-    store.async_remove.assert_awaited_once()
+    # The cached devices and the ring log are both deleted.
+    assert [call.args[2] for call in factory.call_args_list] == [
+        "comelit_intercom.test.endpoints",
+        "comelit_intercom.test.calls",
+    ]
+    assert store.async_remove.await_count == 2
 
 
 async def test_remove_config_entry_device_allows_only_stale(hass):
