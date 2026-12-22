@@ -16,16 +16,26 @@
         "data": {
           "password": "Password"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Comelit account",
+        "description": "Update the email address or password used to connect to your Comelit account.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
       }
     },
     "error": {
       "invalid_auth": "Comelit rejected the credentials or authorization response.",
       "cannot_connect": "Unable to communicate with Comelit. Try again later.",
-      "no_devices": "No compatible WebRTC cameras or door/relay controls were found."
+      "no_devices": "No compatible WebRTC cameras or door/relay controls were found.",
+      "unknown": "An unexpected error occurred while connecting to Comelit."
     },
     "abort": {
       "already_configured": "This account is already configured.",
-      "reauth_successful": "Comelit credentials updated."
+      "reauth_successful": "Comelit credentials updated.",
+      "reconfigure_successful": "Comelit account reconfigured."
     }
   },
   "options": {
@@ -36,7 +46,9 @@
         "data": {
           "resolution": "Requested resolution",
           "notification_sensors": "Phones' last-notification sensors",
-          "notification_package": "Comelit app package"
+          "notification_package": "Comelit app package",
+          "ignored_keywords": "Ignored notification keywords",
+          "snapshot_on_ring": "Capture last visitor snapshot automatically on ring"
         }
       }
     }
@@ -52,6 +64,11 @@
         "name": "Door"
       }
     },
+    "image": {
+      "last_visitor": {
+        "name": "Last visitor"
+      }
+    },
     "binary_sensor": {
       "video": {
         "name": "Video stream",
@@ -65,8 +82,8 @@
           "resolution_received": {
             "name": "Received resolution"
           },
-          "last_image_age": {
-            "name": "Last image age (s)"
+          "last_image_at": {
+            "name": "Last image"
           },
           "frames_in_session": {
             "name": "Frames in session"
@@ -106,7 +123,7 @@
   "services": {
     "record": {
       "name": "Record video",
-      "description": "Record a silent MP4 from the door camera. The timer starts after video arrives. Existing output is replaced only after successful validation.",
+      "description": "Record an MP4 clip from the door camera (including audio when provided by the monitor). The timer starts after video arrives. Existing output is replaced only after successful validation.",
       "fields": {
         "filename": {
           "name": "Filename",
@@ -127,6 +144,80 @@
           "description": "Absolute .jpg path in a directory listed in allowlist_external_dirs (for example under /media)."
         }
       }
+    },
+    "trigger_ring": {
+      "name": "Trigger doorbell ring",
+      "description": "Emit a ring event on the Comelit doorbell entity from external triggers such as iOS Shortcuts, Apple Watch, or webhooks.",
+      "fields": {
+        "entry_id": {
+          "name": "Account",
+          "description": "Optional Comelit Intercom config entry to trigger. Defaults to all configured accounts."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Title stored in the ring event attributes."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Message stored in the ring event attributes."
+        },
+        "doorbell": {
+          "name": "Doorbell",
+          "description": "Optional doorbell name stored in the ring event attributes."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Origin label stored in the phone attribute (for example ios_shortcut or webhook)."
+        }
+      }
+    },
+    "refresh_devices": {
+      "name": "Refresh devices",
+      "description": "Re-run Comelit cloud discovery, update the cached device list, and reload the integration without restarting Home Assistant.",
+      "fields": {
+        "entry_id": {
+          "name": "Account",
+          "description": "Optional Comelit Intercom config entry to refresh. Defaults to all configured accounts."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Comelit authentication failed: {error}"
+    },
+    "release_failed": {
+      "message": "{error}. The release was not confirmed; its physical outcome may be unknown."
+    },
+    "relative_path": {
+      "message": "The filename must be an absolute path."
+    },
+    "invalid_extension": {
+      "message": "The filename must end in {suffixes}."
+    },
+    "path_not_allowed": {
+      "message": "The directory is not listed in allowlist_external_dirs."
+    },
+    "snapshot_failed": {
+      "message": "Comelit snapshot failed: {error}"
+    },
+    "snapshot_write_failed": {
+      "message": "Could not save snapshot file: {error}"
+    },
+    "recording_in_progress": {
+      "message": "A recording is already running for this camera."
+    },
+    "recording_failed": {
+      "message": "Comelit recording failed; existing output was preserved."
+    },
+    "no_ring_entity": {
+      "message": "No Comelit doorbell entity is available to trigger."
+    },
+    "refresh_failed": {
+      "message": "Could not refresh Comelit devices: {error}"
+    },
+    "entry_not_found": {
+      "message": "No loaded Comelit Intercom config entry was found."
     }
   }
 }

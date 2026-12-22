@@ -1,0 +1,63 @@
+blueprint:
+  name: "Comelit Intercom : Enregistrement vidéo automatique à la sonnerie"
+  description: >
+    Enregistre automatiquement un clip MP4 (20 s par défaut) dès qu'un appel est
+    détecté sur la sonnette Comelit.
+  domain: automation
+  source_url: https://github.com/Dujonkev/home_assistant_comelit_intercom/blob/main/blueprints/automation/comelit_intercom/enregistrement_sonnette.yaml
+  input:
+    ring_entity:
+      name: Entité sonnette Comelit
+      description: Entité event de sonnette exposée par Comelit Intercom.
+      selector:
+        entity:
+          filter:
+            - integration: comelit_intercom
+              domain: event
+    camera_entity:
+      name: Caméra de l'interphone
+      description: Caméra Comelit à enregistrer.
+      selector:
+        entity:
+          filter:
+            - integration: comelit_intercom
+              domain: camera
+    output_dir:
+      name: Dossier d'enregistrement
+      description: >
+        Dossier existant listé dans allowlist_external_dirs (sans slash final,
+        par exemple /media/comelit).
+      default: /media/comelit
+      selector:
+        text:
+    duration:
+      name: Durée du clip (secondes)
+      description: Durée de l'enregistrement MP4 à partir de la première image reçue.
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 300
+          unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  output_dir: !input output_dir
+
+triggers:
+  - trigger: state
+    entity_id: !input ring_entity
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type == 'ring' }}"
+
+actions:
+  - action: comelit_intercom.record
+    target:
+      entity_id: !input camera_entity
+    data:
+      filename: "{{ output_dir.rstrip('/') }}/sonnette_{{ now().strftime('%Y%m%d_%H%M%S') }}.mp4"
+      duration: !input duration

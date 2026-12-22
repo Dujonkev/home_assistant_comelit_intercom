@@ -1,5 +1,7 @@
 """Constants for the Comelit ViP integration."""
 
+from __future__ import annotations
+
 DOMAIN = "comelit_intercom"
 BASE_URL = "https://api.comelitgroup.com"
 CLIENT_ID = "kgDV0WRlQcSF4jPsz887lOTPyVVtP7Oh"
@@ -26,6 +28,13 @@ LOCK_OPEN_DISPLAY = 5
 CONF_NOTIFY_SENSORS = "notification_sensors"
 CONF_NOTIFY_PACKAGE = "notification_package"
 DEFAULT_NOTIFY_PACKAGE = "com.comelit.bigapp"
+CONF_IGNORED_KEYWORDS = "ignored_keywords"
+DEFAULT_IGNORED_KEYWORDS = (
+    "service is running",
+    "appel manqué",
+    "missed call",
+)
+CONF_SNAPSHOT_ON_RING = "snapshot_on_ring"
 # The app updates its call notification while ringing: one ring per window.
 RING_DEBOUNCE = 30
 # Longest wait for the first frame of the comelit_intercom.snapshot action.

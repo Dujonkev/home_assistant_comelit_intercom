@@ -16,16 +16,26 @@
         "data": {
           "password": "Mot de passe"
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer le compte Comelit",
+        "description": "Mettez à jour l'adresse e-mail ou le mot de passe utilisés pour vous connecter à votre compte Comelit.",
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe"
+        }
       }
     },
     "error": {
       "invalid_auth": "Comelit a refusé les identifiants ou la réponse d'autorisation.",
       "cannot_connect": "Impossible de joindre Comelit. Réessayez plus tard.",
-      "no_devices": "Aucune caméra WebRTC ni commande de porte/relais compatible n'a été trouvée."
+      "no_devices": "Aucune caméra WebRTC ni commande de porte/relais compatible n'a été trouvée.",
+      "unknown": "Une erreur inattendue est survenue lors de la connexion à Comelit."
     },
     "abort": {
       "already_configured": "Ce compte est déjà configuré.",
-      "reauth_successful": "Identifiants Comelit mis à jour."
+      "reauth_successful": "Identifiants Comelit mis à jour.",
+      "reconfigure_successful": "Compte Comelit reconfiguré."
     }
   },
   "options": {
@@ -36,7 +46,9 @@
         "data": {
           "resolution": "Résolution demandée",
           "notification_sensors": "Capteurs « Dernière notification » des téléphones",
-          "notification_package": "Nom du paquet de l'app Comelit"
+          "notification_package": "Nom du paquet de l'app Comelit",
+          "ignored_keywords": "Mots-clés de notification ignorés",
+          "snapshot_on_ring": "Capturer automatiquement la photo du dernier visiteur à la sonnerie"
         }
       }
     }
@@ -52,6 +64,11 @@
         "name": "Porte"
       }
     },
+    "image": {
+      "last_visitor": {
+        "name": "Dernier visiteur"
+      }
+    },
     "binary_sensor": {
       "video": {
         "name": "Flux vidéo",
@@ -65,8 +82,8 @@
           "resolution_received": {
             "name": "Résolution reçue"
           },
-          "last_image_age": {
-            "name": "Âge de la dernière image (s)"
+          "last_image_at": {
+            "name": "Dernière image"
           },
           "frames_in_session": {
             "name": "Images reçues dans la session"
@@ -106,7 +123,7 @@
   "services": {
     "record": {
       "name": "Enregistrer une vidéo",
-      "description": "Enregistre un MP4 sans son depuis la caméra de la porte. Le chrono démarre à l'arrivée de la vidéo. Un fichier existant n'est remplacé qu'après validation.",
+      "description": "Enregistre un clip MP4 depuis la caméra de la porte (avec l'audio lorsque le moniteur le fournit). Le chrono démarre à l'arrivée de la vidéo. Un fichier existant n'est remplacé qu'après validation.",
       "fields": {
         "filename": {
           "name": "Nom du fichier",
@@ -127,6 +144,80 @@
           "description": "Chemin absolu en .jpg dans un dossier listé dans allowlist_external_dirs (par exemple sous /media)."
         }
       }
+    },
+    "trigger_ring": {
+      "name": "Déclencher la sonnette",
+      "description": "Émet un événement d'appel sur l'entité sonnette Comelit depuis un déclencheur externe comme Raccourcis iOS, Apple Watch ou un webhook.",
+      "fields": {
+        "entry_id": {
+          "name": "Compte",
+          "description": "Entrée de configuration Comelit Intercom à déclencher. Par défaut, tous les comptes configurés."
+        },
+        "title": {
+          "name": "Titre",
+          "description": "Titre enregistré dans les attributs de l'événement."
+        },
+        "text": {
+          "name": "Texte",
+          "description": "Message enregistré dans les attributs de l'événement."
+        },
+        "doorbell": {
+          "name": "Sonnette",
+          "description": "Nom de sonnette facultatif enregistré dans les attributs de l'événement."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Libellé d'origine enregistré dans l'attribut téléphone (par exemple ios_shortcut ou webhook)."
+        }
+      }
+    },
+    "refresh_devices": {
+      "name": "Actualiser les appareils",
+      "description": "Relance la découverte cloud Comelit, met à jour la liste d'appareils en cache et recharge l'intégration sans redémarrer Home Assistant.",
+      "fields": {
+        "entry_id": {
+          "name": "Compte",
+          "description": "Entrée de configuration Comelit Intercom à actualiser. Par défaut, tous les comptes configurés."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Échec de l'authentification Comelit : {error}"
+    },
+    "release_failed": {
+      "message": "{error}. L'ouverture n'a pas été confirmée ; son résultat physique est incertain."
+    },
+    "relative_path": {
+      "message": "Le nom de fichier doit être un chemin absolu."
+    },
+    "invalid_extension": {
+      "message": "Le nom de fichier doit se terminer par {suffixes}."
+    },
+    "path_not_allowed": {
+      "message": "Le dossier n'est pas autorisé dans allowlist_external_dirs."
+    },
+    "snapshot_failed": {
+      "message": "Échec de la photo Comelit : {error}"
+    },
+    "snapshot_write_failed": {
+      "message": "Impossible d'enregistrer le fichier photo : {error}"
+    },
+    "recording_in_progress": {
+      "message": "Un enregistrement est déjà en cours pour cette caméra."
+    },
+    "recording_failed": {
+      "message": "L'enregistrement Comelit a échoué ; le fichier existant a été conservé."
+    },
+    "no_ring_entity": {
+      "message": "Aucune entité sonnette Comelit n'est disponible pour le déclenchement."
+    },
+    "refresh_failed": {
+      "message": "Impossible d'actualiser les appareils Comelit : {error}"
+    },
+    "entry_not_found": {
+      "message": "Aucune entrée de configuration Comelit Intercom chargée n'a été trouvée."
     }
   }
 }
