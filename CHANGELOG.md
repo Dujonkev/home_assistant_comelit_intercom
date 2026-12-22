@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.5.0
+
+- **Carte Lovelace dédiée `custom:comelit-intercom-card`**, chargée automatiquement : photo du dernier visiteur, vidéo en direct, ouverture des portes (deux appuis) et derniers appels.
+- **Journal des appels** : capteurs « Dernier appel » (les 20 derniers en attribut) et « Appels aujourd'hui », gardés après un redémarrage.
+
 ## 0.4.0
 
 - **Image « Dernier visiteur »** : la dernière photo prise quand on sonne, gardée après l'appel.

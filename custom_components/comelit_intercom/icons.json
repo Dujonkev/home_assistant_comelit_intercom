@@ -18,6 +18,14 @@
       "last_visitor": {
         "default": "mdi:account-box-outline"
       }
+    },
+    "sensor": {
+      "last_call": {
+        "default": "mdi:phone-clock"
+      },
+      "calls_today": {
+        "default": "mdi:counter"
+      }
     }
   },
   "services": {
