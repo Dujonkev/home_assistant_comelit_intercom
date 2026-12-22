@@ -25,6 +25,7 @@ Les nouveautés de chaque version sont dans le [journal des versions](CHANGELOG.
 | Ouvrir la porte | Bouton **Ouvrir** pour chaque appareil `PowerController` |
 | Ouvrir à la voix / HomeKit | Serrure **Porte** (à activer) |
 | Savoir si la vidéo passe | Capteur binaire **Flux vidéo** (diagnostic, mise à jour push) |
+| Savoir qui a sonné et quand | Capteurs **Dernier appel** (20 derniers en attribut) et **Appels aujourd'hui** |
 | Détecter les appels | Événement **Sonnette** (`ring` / `call_ended`) |
 | Photo | Action `comelit_intercom.snapshot` (attend le démarrage de la vidéo) |
 | Clip vidéo | Action `comelit_intercom.record` (MP4 avec audio si le moniteur en envoie) |
@@ -54,6 +55,20 @@ modifier vos identifiants à tout moment via **⋮ → Reconfigurer**.
 > Vous veniez du dépôt de jorgefspereira ? Le domaine (`comelit_intercom`) et les
 > identifiants uniques sont identiques : remplacez simplement le dépôt dans HACS,
 > vos entités et automatisations sont conservées.
+
+## Carte dédiée (`custom:comelit-intercom-card`)
+
+<p align="center"><img src="docs/carte.png" alt="Carte Comelit Intercom, thèmes clair et sombre" width="720"></p>
+
+Photo du dernier visiteur, accès à la vidéo, ouverture des portes (**deux appuis** pour éviter les erreurs) et journal des derniers appels.
+
+La carte est fournie et chargée automatiquement par l'intégration. Tableau de bord → **Modifier** → **+ Ajouter une carte** → cherche « Comelit Intercom », ou en YAML :
+
+```yaml
+type: custom:comelit-intercom-card
+```
+
+Elle retrouve les entités toute seule. Avec plusieurs appareils, choisis le bon dans l'éditeur de la carte.
 
 ## Caméra et dernier visiteur
 

@@ -32,6 +32,8 @@ from homeassistant.helpers.storage import Store
 
 from .api import ComelitAuthError, ComelitClient, ComelitError, Endpoint
 from .const import CONF_RESOLUTION, DEFAULT_RESOLUTION, DISCOVERY_TIMEOUT, DOMAIN
+from .frontend import async_register_card
+from .journal import RingJournal, journal_key
 
 if TYPE_CHECKING:
     from .event import ComelitRingEvent
@@ -45,6 +47,7 @@ PLATFORMS = [
     Platform.EVENT,
     Platform.IMAGE,
     Platform.LOCK,
+    Platform.SENSOR,
 ]
 STORAGE_VERSION = 1
 
@@ -85,6 +88,7 @@ class ComelitData:
     endpoints: list[Endpoint]
     videos: dict[str, VideoManager] = field(default_factory=dict)
     ring_event: ComelitRingEvent | None = None
+    journal: RingJournal | None = None
     _snapshot_listeners: dict[str, set[Callable[[bytes], None]]] = field(
         default_factory=dict, repr=False
     )
@@ -225,6 +229,7 @@ async def _handle_refresh_devices(hass: HomeAssistant, call: ServiceCall) -> Non
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Keep actions registered even when an account is temporarily unavailable."""
+    await async_register_card(hass)
     service.async_register_platform_entity_service(
         hass,
         DOMAIN,
@@ -323,6 +328,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> b
             if endpoint.camera
         },
     )
+    journal = RingJournal(hass, entry.entry_id)
+    await journal.async_load()
+    entry.runtime_data.journal = journal
+    entry.runtime_data.add_ring_listener(journal.add)
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except BaseException:
@@ -344,6 +353,8 @@ async def _reload(hass: HomeAssistant, entry: ComelitConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> bool:
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.close()
+        if entry.runtime_data.journal is not None:
+            await entry.runtime_data.journal.async_flush()
     return unloaded
 
 
@@ -353,6 +364,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> 
         hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.endpoints"
     )
     await store.async_remove()
+    await Store(hass, STORAGE_VERSION, journal_key(entry.entry_id)).async_remove()
 
 
 async def async_remove_config_entry_device(
