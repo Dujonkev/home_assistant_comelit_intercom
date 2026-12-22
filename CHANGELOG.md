@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.4.0
+
+- **Image « Dernier visiteur »** : la dernière photo prise quand on sonne, gardée après l'appel.
+- **Nouvelles actions** : enregistrement d'un **clip MP4** depuis la caméra de la porte (avec le son quand le moniteur le fournit), **déclencher la sonnette** depuis un raccourci iOS, un webhook…, et **actualiser les appareils** sans redémarrer Home Assistant.
+- **Reconfigurer le compte** (e-mail ou mot de passe) sans supprimer l'intégration.
+- Vidéo plus fiable : capteur de flux vidéo poussé en direct, gestion du flux renforcée.
+- Icônes pour toutes les entités, textes français et anglais complets, normes Home Assistant 2026.
+- **Blueprints** « Notification de sonnette » et « Enregistrement à la sonnette », et carte d'exemple `examples/carte-interphone.yaml`.
+
 ## 0.3.5
 
 - La notification permanente « Comelit Service is running » de l'app Comelit ne déclenche plus la sonnette.
