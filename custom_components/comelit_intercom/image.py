@@ -48,6 +48,7 @@ class ComelitLastVisitorImage(ComelitEntity, ImageEntity):
     ) -> None:
         ImageEntity.__init__(self, hass)
         ComelitEntity.__init__(self, entry, endpoint)
+        self.hass = hass
         self._attr_unique_id = f"{entry.unique_id}_{endpoint.id}_last_visitor"
         self._attr_entity_registry_enabled_default = "CAMERA" in endpoint.categories
         self.video = entry.runtime_data.videos[endpoint.id]

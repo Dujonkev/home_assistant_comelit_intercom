@@ -561,7 +561,7 @@ class VideoManager:
             session is not None
             and not session.closed
             and not session.failure
-            and session.sequence > 0
+            and getattr(session, "sequence", 0) > 0
         )
 
     def status(self) -> dict:
@@ -574,7 +574,7 @@ class VideoManager:
             "resolution_requested": self.resolution,
             "resolution_received": self._last_size,
             "last_image_at": self._last_image_iso,
-            "frames_in_session": session.sequence if session else 0,
+            "frames_in_session": getattr(session, "sequence", 0) if session else 0,
             "last_error": self.last_error,
         }
 
