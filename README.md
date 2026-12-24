@@ -1,6 +1,6 @@
 # Comelit Intercom pour Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+![Marketplace : ajout par lien](https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg)
 [![Validate](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml/badge.svg)](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml)
 
 Intégration **non officielle** qui amène un visiophone **Comelit ViP** dans Home Assistant :
@@ -38,14 +38,13 @@ ferme 60 s après le dernier spectateur.
 ## Prérequis
 
 - Home Assistant **2026.10 ou plus récent**.
-- [HACS](https://www.hacs.xyz/).
 - Un compte Comelit qui voit l'installation dans l'application officielle.
 
-## Installation avec HACS
+## Installation
 
-1. HACS → menu ⋮ → **Dépôts personnalisés**.
-2. Ajoutez `https://github.com/Dujonkev/home_assistant_comelit_intercom`, type **Intégration**.
-3. Cherchez **Comelit Intercom**, téléchargez-la, puis **redémarrez Home Assistant**.
+1. **Paramètres → Marketplace → Ajouter grâce à un lien**.
+2. Collez `https://github.com/Dujonkev/home_assistant_comelit_intercom`, puis **Ajouter**.
+3. Installez **Comelit Intercom**, puis **redémarrez Home Assistant**.
 4. **Paramètres → Appareils et services → Ajouter une intégration → Comelit Intercom**.
 5. Connectez-vous avec l'e-mail et le mot de passe de l'application Comelit.
 
@@ -53,7 +52,7 @@ La configuration découvre les appareils sans ouvrir de porte ni lancer la vidé
 modifier vos identifiants à tout moment via **⋮ → Reconfigurer**.
 
 > Vous veniez du dépôt de jorgefspereira ? Le domaine (`comelit_intercom`) et les
-> identifiants uniques sont identiques : remplacez simplement le dépôt dans HACS,
+> identifiants uniques sont identiques : remplacez simplement le dépôt dans le Marketplace,
 > vos entités et automatisations sont conservées.
 
 ## Carte dédiée (`custom:comelit-intercom-card`)
@@ -233,9 +232,9 @@ Unofficial Home Assistant integration for Comelit ViP intercoms through the Come
 entrance camera (JPEG/MJPEG), *Last visitor* image entity, door release button, optional lock
 entity (assumed state), push-updated diagnostic *Video stream* connectivity sensor, MP4
 recording action (with optional audio muxing), `trigger_ring` and `refresh_devices` actions,
-reconfigure flow, blueprints, Lovelace card example, and redacted diagnostics. Install as a
-HACS custom repository (`https://github.com/Dujonkev/home_assistant_comelit_intercom`, type
-Integration). Ring events come from the Comelit app notification on an Android phone (companion
+reconfigure flow, blueprints, Lovelace card example, and redacted diagnostics. Install it from
+**Settings → Marketplace → Add from a link**
+(`https://github.com/Dujonkev/home_assistant_comelit_intercom`). Ring events come from the Comelit app notification on an Android phone (companion
 app *Last notification* sensor, with configurable ignored keywords and multi-phone debounce) or
 from external triggers via `comelit_intercom.trigger_ring`. Two-way talkback is not supported.
 Fork of [jorgefspereira/home_assistant_comelit_intercom](https://github.com/jorgefspereira/home_assistant_comelit_intercom).
