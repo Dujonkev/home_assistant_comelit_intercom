@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -728,7 +729,7 @@ class VideoManager:
                         audio_queue = (
                             subscribe()
                             if callable(subscribe)
-                            and not asyncio.iscoroutinefunction(subscribe)
+                            and not inspect.iscoroutinefunction(subscribe)
                             else None
                         )
                         try:
@@ -771,7 +772,7 @@ class VideoManager:
                             if (
                                 audio_queue is not None
                                 and callable(unsubscribe)
-                                and not asyncio.iscoroutinefunction(unsubscribe)
+                                and not inspect.iscoroutinefunction(unsubscribe)
                             ):
                                 unsubscribe(audio_queue)
                     return
