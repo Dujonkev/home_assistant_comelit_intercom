@@ -111,13 +111,13 @@ async def test_reauthentication_updates_existing_entry(hass, monkeypatch):
     flow = config_flow.ComelitConfigFlow()
     flow.hass, flow.context, flow.handler = hass, {"source": "reauth"}, DOMAIN
     flow._get_reauth_entry = Mock(return_value=account)
-    flow.async_update_reload_and_abort = Mock(
+    flow._async_save_and_abort = Mock(
         return_value={"type": "abort", "reason": "reauth_successful"}
     )
     result = await flow.async_step_reauth_confirm({"password": "new-fake"})
     assert result["reason"] == "reauth_successful"
     assert (
-        flow.async_update_reload_and_abort.call_args.kwargs["data_updates"]["password"]
+        flow._async_save_and_abort.call_args.kwargs["data_updates"]["password"]
         == "new-fake"
     )
 
@@ -132,14 +132,14 @@ async def test_reconfigure_updates_credentials(hass, monkeypatch):
     flow._get_reconfigure_entry = Mock(return_value=account)
     flow.async_set_unique_id = AsyncMock()
     flow._abort_if_unique_id_configured = Mock()
-    flow.async_update_reload_and_abort = Mock(
+    flow._async_save_and_abort = Mock(
         return_value={"type": "abort", "reason": "reconfigure_successful"}
     )
     result = await flow.async_step_reconfigure(
         {"email": " New@example.invalid ", "password": "updated"}
     )
     assert result["reason"] == "reconfigure_successful"
-    kwargs = flow.async_update_reload_and_abort.call_args.kwargs
+    kwargs = flow._async_save_and_abort.call_args.kwargs
     assert kwargs["unique_id"] == "new@example.invalid"
     assert kwargs["data_updates"] == {
         "email": "new@example.invalid",

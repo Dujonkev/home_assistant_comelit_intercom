@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.5.1
+
+- **Reconfigurer** : l'intégration ne se recharge plus deux fois de suite après la modification.
+
 ## 0.5.0
 
 - **Carte Lovelace dédiée `custom:comelit-intercom-card`**, chargée automatiquement : photo du dernier visiteur, vidéo en direct, ouverture des portes (deux appuis) et derniers appels.
