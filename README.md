@@ -1,7 +1,9 @@
 # Comelit Intercom pour Home Assistant
 
+[![Dernière version](https://img.shields.io/github/v/release/Dujonkev/home_assistant_comelit_intercom?label=version&color=0b5fa5)](https://github.com/Dujonkev/home_assistant_comelit_intercom/releases)
 ![Marketplace : ajout par lien](https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg)
 [![Validate](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml/badge.svg)](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml)
+[![Forum HACF](https://img.shields.io/badge/forum-HACF-18BCF2)](https://forum.hacf.fr/t/86781)
 [![M'offrir un café](https://img.shields.io/badge/M'offrir%20un%20caf%C3%A9-FF813F?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/mrdjango)
 
 Intégration **non officielle** qui amène un visiophone **Comelit ViP** dans Home Assistant :
