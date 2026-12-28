@@ -5,6 +5,8 @@ blueprint:
     comelit_intercom.snapshot puis envoie une notification mobile contenant la
     photo du visiteur et un bouton d'action « Ouvrir la porte ».
   domain: automation
+  homeassistant:
+    min_version: 2024.12.0
   source_url: https://github.com/Dujonkev/home_assistant_comelit_intercom/blob/main/blueprints/automation/comelit_intercom/sonnette_notification.yaml
   input:
     ring_entity:
