@@ -183,6 +183,14 @@ async def test_last_visitor_image_updates_on_snapshot_and_optional_ring(hass):
     assert await image_entity.async_image() == b"ring-jpeg"
     await image_entity.async_will_remove_from_hass()
 
+    # Restores persisted snapshot after restart / reload.
+    restored = ComelitLastVisitorImage(hass, account, account.runtime_data.endpoints[0])
+    restored.async_write_ha_state = Mock()
+    await restored.async_added_to_hass()
+    assert await restored.async_image() == b"ring-jpeg"
+    assert restored.image_last_updated is not None
+    await restored.async_will_remove_from_hass()
+
 
 async def test_diagnostics_are_redacted(hass, monkeypatch):
     monkeypatch.setattr(

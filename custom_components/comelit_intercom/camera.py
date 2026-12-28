@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from . import ComelitConfigEntry
 
 PARALLEL_UPDATES = 0
+LAST_VISITOR_LIVE_INTERVAL = 10.0
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -52,6 +54,8 @@ class ComelitCamera(ComelitEntity, Camera):
         self.video = entry.runtime_data.videos[endpoint.id]
         self._attr_is_recording = False
         self._image_failed = False
+        self._last_notified_image: bytes | None = None
+        self._last_notified_at = 0.0
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
@@ -68,6 +72,18 @@ class ComelitCamera(ComelitEntity, Camera):
         if self._image_failed:
             _LOGGER.info("Comelit camera %s video recovered", self.endpoint.name)
             self._image_failed = False
+        now = time.monotonic()
+        if (
+            image
+            and image is not self._last_notified_image
+            and (
+                self._last_notified_at == 0.0
+                or now - self._last_notified_at >= LAST_VISITOR_LIVE_INTERVAL
+            )
+        ):
+            self._last_notified_image = image
+            self._last_notified_at = now
+            self.entry.runtime_data.notify_snapshot(self.endpoint.id, image)
         return image
 
     def _report_image_failure(self, error: Exception) -> None:

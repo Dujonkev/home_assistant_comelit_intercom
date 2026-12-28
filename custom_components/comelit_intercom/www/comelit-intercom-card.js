@@ -234,7 +234,8 @@ class ComelitIntercomCard extends DjCard {
     // La serrure et le bouton pilotent la même porte : on ne montre que les boutons.
     const doors = pick("button", "activate").filter((s) => s.state !== "unavailable");
     const last = this.val("sensor.last_call"), calls = this.attr("sensor.last_call", "calls") || [], today = this.num("sensor.calls_today");
-    const pic = image && !BAD.has(image.state) ? image.attributes.entity_picture : null;
+    const rawPic = image && !BAD.has(image.state) ? image.attributes.entity_picture : null;
+    const pic = rawPic ? `${rawPic}${rawPic.includes("?") ? "&" : "?"}t=${encodeURIComponent(image.state)}` : null;
     return `<div class="hero"><div class="top"><ha-icon icon="mdi:doorbell-video" style="--mdc-icon-size:36px"></ha-icon><div class="grow"><div class="name">${esc(this._config.title || this.t("title"))}</div>
         <div class="sub">${last ? `${esc(this.t("last"))} ${esc(this.ago(last))}` : esc(this.t("never"))}</div></div>${today != null ? `<span class="pill">${this.fmt(today)} ${esc(this.t("today"))}</span>` : ""}</div></div>
       ${image || camera ? `<button class="pic" data-more="${esc(camera || image.entity_id)}" aria-label="${esc(this.t("live"))}">${pic ? `<img src="${esc(pic)}" alt=""><span class="pill">${esc(this.t("photo"))} · ${esc(this.day(image.state))} ${esc(this.time(image.state))}</span>` : `<span>${esc(this.t("noPhoto"))}</span>`}${camera ? `<span class="pill cam">${icon("video")}${esc(this.t("live"))}</span>` : ""}</button>` : ""}

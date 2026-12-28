@@ -33,6 +33,7 @@ from homeassistant.helpers.storage import Store
 from .api import ComelitAuthError, ComelitClient, ComelitError, Endpoint
 from .const import CONF_RESOLUTION, DEFAULT_RESOLUTION, DISCOVERY_TIMEOUT, DOMAIN
 from .frontend import async_register_card
+from .image import last_visitor_key
 from .journal import RingJournal, journal_key
 
 if TYPE_CHECKING:
@@ -363,8 +364,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: ComelitConfigEntry) -> 
     store: Store[list[dict[str, Any]]] = Store(
         hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.endpoints"
     )
+    cached_endpoints = endpoints_from_data(await store.async_load())
     await store.async_remove()
     await Store(hass, STORAGE_VERSION, journal_key(entry.entry_id)).async_remove()
+    for endpoint in cached_endpoints:
+        if endpoint.camera:
+            await Store(
+                hass, STORAGE_VERSION, last_visitor_key(entry.entry_id, endpoint.id)
+            ).async_remove()
 
 
 async def async_remove_config_entry_device(

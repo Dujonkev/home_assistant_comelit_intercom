@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.5.2
+
+- **Dernière photo conservée** : l'image du dernier visiteur est maintenant sauvegardée sur disque (conservée après un redémarrage ou rechargement), mise à jour aussi lors d'une vue en direct ou d'une capture caméra, et rechargée sans cache périmé dans la carte Lovelace.
+
 ## 0.5.1
 
 - **Reconfigurer** : l'intégration ne se recharge plus deux fois de suite après la modification.
