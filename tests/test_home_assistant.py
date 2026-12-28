@@ -397,6 +397,7 @@ async def test_remove_entry_cleans_up_storage(hass, monkeypatch):
     import custom_components.comelit_intercom as integration
 
     store = Mock()
+    store.async_load = AsyncMock(return_value=[])
     store.async_remove = AsyncMock()
     factory = Mock(return_value=store)
     monkeypatch.setattr(integration, "Store", factory)
