@@ -2,6 +2,7 @@
 
 ![Marketplace : ajout par lien](https://img.shields.io/badge/Marketplace-ajout%20par%20lien-41BDF5.svg)
 [![Validate](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml/badge.svg)](https://github.com/Dujonkev/home_assistant_comelit_intercom/actions/workflows/validate.yml)
+[![M'offrir un café](https://img.shields.io/badge/M'offrir%20un%20caf%C3%A9-FF813F?logo=buymeacoffee&logoColor=white)](https://buymeacoffee.com/mrdjango)
 
 Intégration **non officielle** qui amène un visiophone **Comelit ViP** dans Home Assistant :
 caméra de l'entrée, photo du dernier visiteur, ouverture de la porte, détection d'appel et
